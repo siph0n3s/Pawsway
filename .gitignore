@@ -1,0 +1,5 @@
+.build/
+Mintu.app/
+.DS_Store
+Windows/Mintu.exe
+Mintu-Windows11.zip
