@@ -11,24 +11,31 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
-sealed class Mintu : Window
+sealed class Pawsway : Window
 {
     enum Mode { Idle, Run, Sleep, Sit, Dance, Drink, Grabbed, Carry, ExtraA, ExtraB, Angry }
     const string Key = @"HKEY_CURRENT_USER\Software\Mintuuu";
     readonly Image pet = new Image();
     readonly ScaleTransform facing = new ScaleTransform();
     // Same order as animationClips in Sources/Export.swift.
-    static readonly int[] Counts = {24,48,24,24,60,192,120,48,72,72};
+    static readonly int[] LegacyCounts = {24,48,24,24,60,192,120,48};
+    const int FramesPerClip = 144, PageColumns = 12, Side = 144;
+    const int ClipCount = (int)Mode.Angry;
+    double DrinkDuration { get { return femme ? 4.8 : 8; } }
+    int page, previousPage = -1;
+    BitmapSource previousAtlas;
     static readonly string[] SkinNames = { "Мята", "Персик", "Сирень", "Иней", "Femme Soule" };
     const int FemmeIndex = 4;
     const int LastShortcut = 13;
     readonly Forms.ToolStripMenuItem skinMenu = new Forms.ToolStripMenuItem("Персонаж");
+    static readonly string SkinFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Skins");
+    string currentFile;
     int currentSkin = -1;
     bool femme;
     int untilExtra;
     Mode nextExtra;
     const int Columns = 18;
-    readonly int[] offsets = new int[Counts.Length];
+    readonly int[] offsets = new int[ClipCount];
     BitmapSource atlas;
     WriteableBitmap sprite;
     byte[] pixels;
@@ -72,7 +79,7 @@ sealed class Mintu : Window
         ok &= RegisterHotKey(handle,11,0x4005,0x25); // Left
         ok &= RegisterHotKey(handle,12,0x4005,0x27); // Right
         ok &= RegisterHotKey(handle,13,0x4005,0x46); // F
-        if (!ok) MessageBox.Show("Не все сочетания доступны. Используйте значок Mintu в трее.");
+        if (!ok) MessageBox.Show("Не все сочетания доступны. Используйте значок Pawsway в трее.");
     }
 
     IntPtr OnMessage(IntPtr hwnd,int message,IntPtr w,IntPtr l,ref bool handled)
@@ -92,6 +99,8 @@ sealed class Mintu : Window
         return IntPtr.Zero;
     }
 
+    double HandX { get { return femme ? .70 : .73; } }
+    double HandY { get { return femme ? .475 : .64; } }
     Point? expectedCursor;
     Point origin, pickup, escapePoint;
     double chaseTime;
@@ -115,7 +124,7 @@ sealed class Mintu : Window
         following = intro = false;
         switch (id) {
             case 4: mode = Mode.Dance; remaining = 4; break;
-            case 5: mode = Mode.Drink; remaining = 8; break;
+            case 5: mode = Mode.Drink; remaining = DrinkDuration; break;
             case 6:
                 Rect area = SystemParameters.WorkArea;
                 Point p = CursorPosition();
@@ -123,8 +132,8 @@ sealed class Mintu : Window
                 origin = new Point(Left,Top);
                 bool rightward = p.X < area.Left+area.Width/2;
                 facing.ScaleX = rightward ? 1 : -1;
-                pickup = new Point(Math.Max(area.Left,Math.Min(area.Right-Width,p.X-Width*(rightward ? .73 : .27))),
-                                   Math.Max(area.Top,Math.Min(area.Bottom-Height,p.Y-Height*.64)));
+                pickup = new Point(Math.Max(area.Left,Math.Min(area.Right-Width,p.X-Width*(rightward ? HandX : 1-HandX))),
+                                   Math.Max(area.Top,Math.Min(area.Bottom-Height,p.Y-Height*HandY)));
                 escapePoint = new Point(rightward ? area.Right-Width : area.Left,
                     area.Top+area.Height*(p.Y < area.Top+area.Height/2 ? .6 : .4)-Height/2);
                 expectedCursor = p;
@@ -159,8 +168,8 @@ sealed class Mintu : Window
         phase += dt*22;
         if (!carry) return;
         mode = Mode.Carry;
-        Point hand = new Point(Left+Width*(facing.ScaleX>0 ? .73 : .27),
-                               Top+Height*(.64-.035*Math.Abs(Math.Sin(phase))));
+        Point hand = new Point(Left+Width*(facing.ScaleX>0 ? HandX : 1-HandX),
+                               Top+Height*(HandY-.035*Math.Abs(Math.Sin(phase))));
         expectedCursor = hand;
         Point pixel = PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.Transform(hand);
         Forms.Cursor.Position = new System.Drawing.Point((int)Math.Round(pixel.X),(int)Math.Round(pixel.Y));
@@ -231,9 +240,9 @@ sealed class Mintu : Window
     static string Log(string text)
     {
         try {
-            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Mintu");
+            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Pawsway");
             Directory.CreateDirectory(folder);
-            string file = Path.Combine(folder,"Mintu.log");
+            string file = Path.Combine(folder,"Pawsway.log");
             File.AppendAllText(file,DateTime.Now.ToString("s")+" "+text+Environment.NewLine);
             return Environment.NewLine+"Журнал: "+file;
         } catch (Exception) { return ""; }
@@ -245,11 +254,14 @@ sealed class Mintu : Window
         try {
             var app = new Application();
             bool check = args.Length == 1 && args[0] == "--check";
-            var window = new Mintu(check);
+            var window = new Pawsway(check);
             if (check) {
                 for (int i=0; i<SkinNames.Length; i++) {
+                    window.Preview(i,null).Dispose();
                     window.LoadSkin(i);
-                    window.DrawFrame(window.frameCount-1);
+                    if (i == FemmeIndex) {
+                        for (int k=0; k<ClipCount; k++) window.DrawFrame((k+1)*FramesPerClip-1);
+                    } else window.DrawFrame(window.frameCount-1);
                 }
                 window.Close();
                 return 0;
@@ -257,7 +269,7 @@ sealed class Mintu : Window
             EventHandler ready = null;
             ready = delegate {
                 window.ContentRendered -= ready;
-                string signal = Environment.GetEnvironmentVariable("MINTU_READY");
+                string signal = Environment.GetEnvironmentVariable("PAWSWAY_READY");
                 if (args.Length == 1 && args[0] == "--start" && !String.IsNullOrEmpty(signal)) {
                     try { File.WriteAllText(signal,"OK"); }
                     catch (IOException ex) { Log(ex.ToString()); }
@@ -267,13 +279,13 @@ sealed class Mintu : Window
             return app.Run(window);
         } catch (Exception ex) {
             string info = Log(ex.ToString());
-            MessageBox.Show("Ошибка Mintu: "+ex.GetBaseException().Message+info,
-                "Mintu",MessageBoxButton.OK,MessageBoxImage.Error);
+            MessageBox.Show("Ошибка Pawsway: "+ex.GetBaseException().Message+info,
+                "Pawsway",MessageBoxButton.OK,MessageBoxImage.Error);
             return 1;
         }
     }
 
-    Mintu(bool check)
+    Pawsway(bool check)
     {
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -308,20 +320,28 @@ sealed class Mintu : Window
         if (check) return;
 
         menu.Items.Add(skinMenu);
-        for (int i=0; i<SkinNames.Length; i++) {
-            int index = i;
-            skinMenu.DropDownItems.Add(SkinNames[i],null,delegate { SelectSkin(index); });
-        }
+        menu.Opening += delegate { CancelChase(); RefreshSkins(); };
+        skinMenu.DropDown.ImageScalingSize = new System.Drawing.Size(48,48);
+        menu.Items.Add("Открыть папку Skins…",null,delegate {
+            try {
+                Directory.CreateDirectory(SkinFolder);
+                Process.Start(new ProcessStartInfo(SkinFolder) { UseShellExecute = true });
+            } catch (Exception ex) { MessageBox.Show(ex.Message); }
+        });
         menu.Items.Add("Предыдущий    Alt+Shift+←",null,delegate { CycleSkin(-1); });
         menu.Items.Add("Следующий    Alt+Shift+→",null,delegate { CycleSkin(1); });
+        string savedFile = Registry.GetValue(Key,"Sheet","") as string;
+        foreach (string file in SkinFiles())
+            if (String.Equals(Path.GetFileName(file),savedFile,StringComparison.OrdinalIgnoreCase))
+                SelectSkin(SkinNames.Length,true,file);
         object savedSkin = Registry.GetValue(Key,"Color",0);
         int preferred = savedSkin is int ? (int)savedSkin : 0;
         if (preferred < 0 || preferred >= SkinNames.Length) preferred = 0;
         for (int i=0; i<SkinNames.Length && currentSkin<0; i++)
             SelectSkin((preferred+i)%SkinNames.Length,true);
         if (currentSkin<0) throw new InvalidOperationException("Не удалось загрузить ни одного персонажа. Распакуйте новый архив целиком и запустите Start.cmd.");
-        if (preferred != currentSkin)
-            MessageBox.Show("Не удалось открыть "+SkinNames[preferred]+". Временно выбран персонаж "+SkinNames[currentSkin]+@". Проверьте журнал %LOCALAPPDATA%\Mintu\Mintu.log.");
+        if (currentFile == null && preferred != currentSkin)
+            MessageBox.Show("Не удалось открыть "+SkinNames[preferred]+". Временно выбран персонаж "+SkinNames[currentSkin]+@". Проверьте журнал %LOCALAPPDATA%\Pawsway\Pawsway.log.");
         Choice(menu,"Размер","Size",new[]{"Маленький","Средний","Большой"},1,
             i => Width = Height = sizes[i]);
         Choice(menu,"Скорость","Speed",new[]{"Медленно","Обычно","Быстро"},1,
@@ -329,8 +349,7 @@ sealed class Mintu : Window
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Запустить    Alt+Shift+1",null,delegate { StartPet(); });
         menu.Items.Add("Выключить    Alt+Shift+2",null,delegate { StopPet(); });
-        menu.Items.Add("Выйти из Mintu",null,delegate { Close(); });
-        tray.Text = "Mintu — "+SkinNames[currentSkin];
+        menu.Items.Add("Выйти из Pawsway",null,delegate { Close(); });
         tray.Icon = System.Drawing.SystemIcons.Application;
         tray.ContextMenuStrip = menu;
         tray.Visible = true;
@@ -372,21 +391,109 @@ sealed class Mintu : Window
         apply(selected);
     }
 
-    void CycleSkin(int step)
-    {
-        int n = SkinNames.Length;
-        SelectSkin((currentSkin+step+n)%n);
-    }
-
-    void SelectSkin(int index, bool startup = false)
+    static string[] SkinFiles()
     {
         try {
-            if (index != currentSkin) LoadSkin(index);
-        } catch (Exception ex) {
-            string info = Log(SkinNames[index]+": "+ex);
-            if (!startup) MessageBox.Show("Не удалось открыть "+SkinNames[index]+". "+ex.Message+info);
-            return;
+            if (Directory.Exists(SkinFolder)) {
+                var files = Array.FindAll(Directory.GetFiles(SkinFolder),
+                    f => String.Equals(Path.GetExtension(f),".png",StringComparison.OrdinalIgnoreCase));
+                Array.Sort(files,StringComparer.OrdinalIgnoreCase);
+                return files;
+            }
+        } catch (Exception ex) { Log(ex.ToString()); }
+        return new string[0];
+    }
+
+    Stream OpenSheet(int index, int clip, string file)
+    {
+        if (file != null) return File.OpenRead(file);
+        string resource = clip > 0 ? "skin4-"+clip+".png" : "skin"+resourceOrder[index]+".png";
+        var stream = typeof(Pawsway).Assembly.GetManifestResourceStream(resource);
+        if (stream == null) throw new FileNotFoundException(resource);
+        return stream;
+    }
+
+    static void ValidateSheet(BitmapSource sheet, int index)
+    {
+        int width = (index == FemmeIndex ? PageColumns : Columns)*Side;
+        int height = index == FemmeIndex ? PageColumns*Side : 30*Side;
+        if (sheet.PixelWidth != width || sheet.PixelHeight != height)
+            throw new InvalidDataException("Ожидается PNG "+width+" × "+height);
+    }
+
+    // Only copy the first tile. The menu must not retain a full atlas or lock a file.
+    System.Drawing.Bitmap Preview(int index, string file)
+    {
+        using (var stream = OpenSheet(index,0,file)) {
+            var frame = new PngBitmapDecoder(stream,BitmapCreateOptions.None,BitmapCacheOption.OnDemand).Frames[0];
+            ValidateSheet(frame,index);
+            var crop = new CroppedBitmap(frame,new Int32Rect(0,0,Side,Side));
+            var source = new FormatConvertedBitmap(crop,PixelFormats.Pbgra32,null,0);
+            var format = System.Drawing.Imaging.PixelFormat.Format32bppPArgb;
+            using (var tileImage = new System.Drawing.Bitmap(Side,Side,format)) {
+                var data = tileImage.LockBits(new System.Drawing.Rectangle(0,0,Side,Side),
+                    System.Drawing.Imaging.ImageLockMode.WriteOnly,format);
+                try { source.CopyPixels(Int32Rect.Empty,data.Scan0,data.Stride*Side,data.Stride); }
+                finally { tileImage.UnlockBits(data); }
+                return new System.Drawing.Bitmap(tileImage,48,48);
+            }
         }
+    }
+
+    void AddSkin(int index, string file)
+    {
+        string title = file == null ? SkinNames[index] : Path.GetFileName(file);
+        var item = new Forms.ToolStripMenuItem(title.Replace("&","&&"));
+        item.ImageScaling = Forms.ToolStripItemImageScaling.None;
+        item.Checked = currentSkin == index && currentFile == file;
+        try {
+            item.Image = Preview(index,file);
+            item.Click += delegate { SelectSkin(index,false,file); };
+        } catch (Exception) {
+            item.Enabled = false;
+            item.Text += "  ·  неверный PNG";
+        }
+        skinMenu.DropDownItems.Add(item);
+    }
+
+    void RefreshSkins()
+    {
+        var items = skinMenu.DropDownItems;
+        while (items.Count > 0) {
+            var item = items[0];
+            items.RemoveAt(0);
+            if (item.Image != null) item.Image.Dispose();
+            item.Dispose();
+        }
+        for (int i=0; i<SkinNames.Length; i++) AddSkin(i,null);
+        string[] files = SkinFiles();
+        if (files.Length > 0) items.Add(new Forms.ToolStripSeparator());
+        foreach (string file in files) AddSkin(SkinNames.Length,file);
+    }
+
+    void CycleSkin(int step)
+    {
+        string[] files = SkinFiles();
+        int builtins = SkinNames.Length, n = builtins + files.Length;
+        int current = currentFile == null ? currentSkin : builtins + Array.IndexOf(files,currentFile);
+        for (int k=1; k<=n; k++) {
+            int i = (current+step*k+n)%n;
+            if (i < builtins) { SelectSkin(i); return; }
+            if (SelectSkin(builtins,false,files[i-builtins],true)) return;
+        }
+    }
+
+    bool SelectSkin(int index, bool startup = false, string file = null, bool skipInvalid = false)
+    {
+        string title = file == null ? SkinNames[index] : Path.GetFileName(file);
+        try {
+            if (file != null || index != currentSkin) LoadSkin(index,file);
+        } catch (Exception ex) {
+            string info = Log(title+": "+ex);
+            if (!startup && !skipInvalid) MessageBox.Show("Не удалось открыть "+title+". "+ex.Message+info);
+            return false;
+        }
+        currentFile = file;
         ReleasePet();
         CancelChase();
         currentSkin = index;
@@ -399,72 +506,70 @@ sealed class Mintu : Window
         mode = intro ? Mode.Dance : Mode.Idle;
         remaining = intro ? 4 : 1.2;
         last = clock.Elapsed.TotalSeconds;
-        for (int i=0; i<SkinNames.Length; i++)
-            ((Forms.ToolStripMenuItem)skinMenu.DropDownItems[i]).Checked = i == index;
-        tray.Text = "Mintu — "+SkinNames[index];
+        tray.Text = "Pawsway — "+(title.Length > 50 ? title.Substring(0,49)+"…" : title);
         if (!startup) {
             StartPet();
             Schedule();
+            try {
+                Registry.SetValue(Key,"Sheet",file == null ? "" : title);
+                if (file == null) Registry.SetValue(Key,"Color",index);
+            } catch (Exception ex) { Log(ex.ToString()); }
         }
-        try { Registry.SetValue(Key,"Color",index); }
-        catch (Exception ex) { Log(ex.ToString()); }
+        return true;
     }
 
     // Older installations sometimes swapped skin4.png with a standard sheet.
-    // Identify the taller sheet from IHDR without decoding all five on startup.
+    // Identify the square sheet from IHDR without decoding all five on startup.
     readonly int[] resourceOrder = MapSheets();
     static int[] MapSheets()
     {
         var order = new int[SkinNames.Length];
-        int tall = -1;
+        int square = -1;
         for (int i=0; i<order.Length; i++) {
             order[i] = i;
-            using (var stream = typeof(Mintu).Assembly.GetManifestResourceStream("skin"+i+".png")) {
+            using (var stream = typeof(Pawsway).Assembly.GetManifestResourceStream("skin"+i+".png")) {
                 if (stream == null) continue;
                 var header = new byte[24];
                 if (stream.Read(header,0,24) != 24) continue;
                 int height = (header[20]<<24) | (header[21]<<16) | (header[22]<<8) | header[23];
-                if (height == 5472) tall = i;
+                if (height == Side*PageColumns) square = i;
             }
         }
-        if (tall >= 0 && tall != FemmeIndex) {
-            order[FemmeIndex] = tall;
-            order[tall] = FemmeIndex;
-            Log("Femme Soule: skin"+tall+".png <-> skin4.png");
+        if (square >= 0 && square != FemmeIndex) {
+            order[FemmeIndex] = square;
+            order[square] = FemmeIndex;
+            Log("Femme Soule: skin"+square+".png <-> skin4.png");
         }
         return order;
     }
 
     int frameCount;
-    void LoadSkin(int index)
+    bool paged;
+    BitmapSource ReadSheet(int index,int clip,string file = null)
     {
-        // Validate the entire layout before replacing the working sprite.
-        string resource = "skin"+resourceOrder[index]+".png";
-        var sheet = new BitmapImage();
-        using (var stream = typeof(Mintu).Assembly.GetManifestResourceStream(resource)) {
-            if (stream == null) throw new FileNotFoundException("В сборке отсутствует "+resource);
-            sheet.BeginInit();
-            sheet.CacheOption = BitmapCacheOption.OnLoad;
-            sheet.StreamSource = stream;
-            sheet.EndInit();
+        BitmapSource sheet;
+        using (var stream = OpenSheet(index,clip,file)) {
+            var decoder = new PngBitmapDecoder(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
+            sheet = decoder.Frames[0];
+            ValidateSheet(sheet,index);
             sheet.Freeze();
         }
-        int total = 0;
-        for (int i=0; i<Counts.Length; i++) {
-            offsets[i] = total;
-            total += Counts[i];
-        }
-        if (index != FemmeIndex) total = offsets[(int)Mode.ExtraA];
-        const int side = 144;
-        int height = side*((total+Columns-1)/Columns);
-        if (sheet.PixelWidth != side*Columns || sheet.PixelHeight != height)
-            throw new InvalidDataException(resource+" имеет размер "+sheet.PixelWidth+"×"+sheet.PixelHeight+
-                ", ожидался "+(side*Columns)+"×"+height+". Распакуйте весь архив без переименования файлов.");
         BitmapSource source = sheet;
         if (sheet.Format != PixelFormats.Pbgra32) {
             source = new FormatConvertedBitmap(sheet,PixelFormats.Pbgra32,null,0);
             source.Freeze();
         }
+        return source;
+    }
+
+    void LoadSkin(int index,string file = null)
+    {
+        const int side = Side;
+        int total = 0;
+        bool split = index == FemmeIndex;
+        int clips = split ? ClipCount : LegacyCounts.Length;
+        for (int i=0; i<clips; i++) total += split ? FramesPerClip : LegacyCounts[i];
+        var source = ReadSheet(index,0,file);
         var image = new WriteableBitmap(side,side,96,96,PixelFormats.Pbgra32,null);
         var buffer = new byte[side*side*4];
         var first = new Int32Rect(0,0,side,side);
@@ -473,6 +578,12 @@ sealed class Mintu : Window
         pet.Source = image;
         tile = side;
         frameCount = total;
+        for (int i=1; i<clips; i++)
+            offsets[i] = offsets[i-1]+(split ? FramesPerClip : LegacyCounts[i-1]);
+        paged = split;
+        previousPage = -1;
+        previousAtlas = null;
+        page = 0;
         atlas = source;
         sprite = image;
         pixels = buffer;
@@ -483,7 +594,21 @@ sealed class Mintu : Window
     void DrawFrame(int index)
     {
         if (index == displayed) return;
-        var source = new Int32Rect(index%Columns*tile,index/Columns*tile,tile,tile);
+        int slot = index, columns = Columns;
+        if (paged) {
+            int next = index / FramesPerClip;
+            if (page != next) {
+                // Cache only the active sequence and its immediate predecessor.
+                var nextAtlas = next == previousPage ? previousAtlas : ReadSheet(FemmeIndex,next);
+                previousAtlas = atlas;
+                previousPage = page;
+                atlas = nextAtlas;
+                page = next;
+            }
+            slot %= FramesPerClip;
+            columns = PageColumns;
+        }
+        var source = new Int32Rect(slot%columns*tile,slot/columns*tile,tile,tile);
         atlas.CopyPixels(source,pixels,tile*4,0);
         sprite.WritePixels(new Int32Rect(0,0,tile,tile),pixels,tile*4,0);
         displayed = index;
@@ -504,7 +629,7 @@ sealed class Mintu : Window
             untilExtra--;
         }
         int choice = random.Next(12);
-        if (choice >= 10) { mode = Mode.Drink; remaining = 8; return; }
+        if (choice >= 10) { mode = Mode.Drink; remaining = DrinkDuration; return; }
         if (choice >= 8) { mode = Mode.Dance; remaining = 4; return; }
         if (choice == 0) { mode = Mode.Sleep; remaining = 8 + random.NextDouble()*7; }
         else if (choice <= 6) { mode = Mode.Sit; remaining = 4 + random.NextDouble()*6; }
@@ -528,13 +653,14 @@ sealed class Mintu : Window
             case Mode.Angry: heldTime += dt; progress = heldTime % 1; break;
             case Mode.Carry:
             case Mode.Run: progress = phase/(2*Math.PI) % 1; break;
-            case Mode.Dance: progress = (4-remaining) % 1; break;
+            case Mode.Dance: progress = (4-remaining)/(femme ? 2 : 1) % 1; break;
             case Mode.ExtraA:
             case Mode.ExtraB: progress = (3-remaining)/3; break;
-            case Mode.Drink: progress = (8-remaining)/8; break;
+            case Mode.Drink: progress = (DrinkDuration-remaining)/DrinkDuration; break;
             default: progress = now*(mode == Mode.Sleep ? 2 : 3)/(2*Math.PI) % 1; break;
         }
-        int frame = Math.Min(Counts[clip]-1,Math.Max(0,(int)(progress*Counts[clip])));
+        int count = femme ? FramesPerClip : LegacyCounts[clip];
+        int frame = Math.Min(count-1,Math.Max(0,(int)(progress*count)));
         DrawFrame(offsets[clip]+frame);
     }
 
@@ -561,7 +687,7 @@ sealed class Mintu : Window
             recentMovement = 3;
         previousCursor = cursor;
         if (remaining <= 0) {
-            if (intro) { intro = false; mode = Mode.Drink; remaining = 8; return; }
+            if (intro) { intro = false; mode = Mode.Drink; remaining = DrinkDuration; return; }
             if (destination.HasValue) { Rest(); return; }
             following = recentMovement > 0 && area.Contains(cursor) && random.Next(3) == 0;
             destination = new Point(area.Left+random.NextDouble()*(right-area.Left),

@@ -4,6 +4,8 @@ struct Motion {
     enum Mode { case idle, run, sleep, sit, dance, drink, grabbed, carry, angry, extraA, extraB }
     var mode = Mode.idle
     private var femme = false
+    static let shotDuration = 4.8
+    private var drinkDuration: Double { femme ? Self.shotDuration : 8 }
     private var rests = 0
     private var nextExtra = Mode.extraA
 
@@ -39,6 +41,8 @@ struct Motion {
     var previousCursor: CGPoint?
     var recentMovement = 0.0
 
+    private var handX: Double { femme ? 0.70 : 0.73 }
+    private var handY: Double { femme ? 0.525 : 0.36 }
     private var expectedCursor: CGPoint?
     private var startPoint = CGPoint.zero
     private var pickup = CGPoint.zero
@@ -64,15 +68,15 @@ struct Motion {
         actionTime = 0
         switch id {
         case 4: mode = .dance; remaining = 4
-        case 5: mode = .drink; remaining = 8
+        case 5: mode = .drink; remaining = drinkDuration
         case 6:
             mode = .run
             guard bounds.contains(cursor) else { mode = .sit; remaining = 2; return }
             startPoint = CGPoint(x:x,y:y)
             direction = cursor.x < bounds.midX ? 1 : -1
-            let hand = direction > 0 ? 0.73 : 0.27
+            let hand = direction > 0 ? handX : 1-handX
             pickup = CGPoint(x:min(bounds.maxX-size,max(bounds.minX,cursor.x-size*hand)),
-                             y:min(bounds.maxY-size,max(bounds.minY,cursor.y-size*0.36)))
+                             y:min(bounds.maxY-size,max(bounds.minY,cursor.y-size*handY)))
             escape = CGPoint(x:direction > 0 ? bounds.maxX-size : bounds.minX,
                              y:cursor.y < bounds.midY ? bounds.minY+bounds.height*0.60-size/2 :
                                                        bounds.minY+bounds.height*0.40-size/2)
@@ -135,7 +139,7 @@ struct Motion {
         }
         switch Int.random(in: 0..<12) {
         case 8...9: mode = .dance; remaining = 4
-        case 10...11: mode = .drink; remaining = 8
+        case 10...11: mode = .drink; remaining = drinkDuration
         case 0: mode = .sleep; remaining = .random(in: 8...15)
         case 1...6: mode = .sit; remaining = .random(in: 4...10)
         default: mode = .idle; remaining = .random(in: 2...5)
@@ -165,8 +169,8 @@ struct Motion {
             phase += dt*22
             if carrying {
                 mode = .carry
-                expectedCursor = CGPoint(x:x+size*(direction > 0 ? 0.73 : 0.27),
-                                         y:y+size*(0.36+0.035*abs(sin(phase))))
+                expectedCursor = CGPoint(x:x+size*(direction > 0 ? handX : 1-handX),
+                                         y:y+size*(handY+0.035*abs(sin(phase))))
             }
             return
         }

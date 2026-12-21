@@ -76,8 +76,38 @@ func runChecks() {
         drag.mode = .sleep
         precondition(drag.preferredRate == 12)
     }
+    let sheets = SkinSheet.files(in:URL(fileURLWithPath:"Windows",isDirectory:true))
+    let standard = sheets.filter { ["skin0.png","skin1.png","skin2.png","skin3.png"].contains($0.lastPathComponent) }
+    precondition(standard.count == 4)
+    for url in standard {
+        autoreleasepool { precondition(SkinSheet(url) != nil) }
+    }
+    precondition(SkinSheet(URL(fileURLWithPath:"Windows/skin4.png")) == nil)
+    precondition(SkinSheet(URL(fileURLWithPath:"README.md")) == nil)
+    var slot = 0
+    for clip in SkinSheet.clips {
+        let count = legacyCounts[clip]!
+        for frame in 0..<count {
+            var pose = sampleMotion(clip,frame:frame,count:count)
+            // The last sitting tile is drawn at a special time, but plays in the last slot.
+            if clip == .sit { pose.time = pose.phase/3 }
+            precondition(SkinSheet.slot(pose) == slot)
+            slot += 1
+        }
+    }
+    precondition(slot == 540)
+    precondition(animationFrameCount == 144)
+    for clip in animationClips {
+        for index in 0..<animationFrameCount {
+            let sample = sampleMotion(clip,frame:index)
+            let pose = sample.femmePose()
+            precondition(abs(sample.phase-pose.phase)<0.00001)
+        }
+    }
     var character = Motion()
     character.selectCharacter(femme:true)
+    character.perform(5,cursor:cursor,bounds:bounds,size:120)
+    precondition(character.mode == .drink && character.remaining == Motion.shotDuration)
     character.rest()
     let first = character.mode
     precondition(first == .extraA || first == .extraB)
@@ -92,6 +122,19 @@ func runChecks() {
         character.rest()
         precondition(character.mode != .extraA && character.mode != .extraB)
     }
+    func height(_ index:Int) -> Int {
+        let context = CGContext(data:nil,width:120,height:120,bitsPerComponent:8,bytesPerRow:480,
+                                space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
+        drawCharacter(Motion(),Palette.all[index],in:context)
+        let pixels = context.data!.assumingMemoryBound(to:UInt8.self)
+        let rows = (0..<120).filter { y in
+            (0..<120).contains { x in pixels[(y*120+x)*4+3] > 80 }
+        }
+        return rows.isEmpty ? 0 : rows.last! - rows.first! + 1
+    }
+    let catHeight = height(0), femmeHeight = height(4)
+    print("Idle heights: cat \(catHeight), Femme Soule \(femmeHeight)")
+    precondition(femmeHeight > 90 && abs(femmeHeight-catHeight) <= 6)
     let c = CGContext(data:nil,width:900,height:300,bitsPerComponent:8,bytesPerRow:0,
                       space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
     c.scaleBy(x:2.5,y:2.5)

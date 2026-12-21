@@ -1,67 +1,95 @@
-# Mintu
+# Pawsway
 
-Котёнок сам выбирает маршрут по рабочей области, иногда идёт за курсором, сидит и спит. Зажмите левую кнопку мыши на персонаже и перетащите его. Пока вы держите кнопку, персонаж злится и вырывается. После отпускания он три секунды сидит на новом месте, затем снова выбирает маршрут. Прозрачные углы окна пропускают клики.
+A desktop companion for macOS and Windows 11. Pick a character, let it wander across your desktop, or drag it somewhere cozy. It wriggles while you hold it and sits for three seconds after you let go. Clicks pass through the transparent corners.
 
-## Горячие клавиши
+![Pawsway character preview](preview.png)
 
-| Действие | macOS | Windows 11 |
-| --- | --- | --- |
-| Показать персонажа | Control + Option + 1 | Alt + Shift + 1 |
-| Скрыть персонажа | Control + Option + 2 | Alt + Shift + 2 |
-| Открыть настройки | Control + Option + 3 | Alt + Shift + 3 |
-| Предыдущий скин | Control + Option + ← | Alt + Shift + ← |
-| Следующий скин | Control + Option + → | Alt + Shift + → |
-| Выбрать Femme Soule | Control + Option + F | Alt + Shift + F |
-| Станцевать | Control + Option + 4 | Alt + Shift + 4 |
-| Выпить воду и выбросить бутылку | Control + Option + 5 | Alt + Shift + 5 |
-| Убежать с курсором | Control + Option + 6 | Alt + Shift + 6 |
-| Заснуть | Control + Option + 7 | Alt + Shift + 7 |
-| Сесть | Control + Option + 8 | Alt + Shift + 8 |
-| Пойти за курсором | Control + Option + 9 | Alt + Shift + 9 |
-| Разозлиться и вырываться | Control + Option + 0 | Alt + Shift + 0 |
+[Dragging](Grab.mp4) · [Winter dance](Winter.mp4) · [Cursor chase](Chase.mp4) · [Femme Soule](Femme-Soule.mp4)
 
-Скины переключаются по кругу. Порядок — Мята, Персик, Сирень, Иней, Femme Soule. Приложение запоминает выбор. Все персонажи доступны в одном приложении, переименовывать файлы не нужно.
+## Get started
 
-Используйте цифры в верхнем ряду клавиатуры. Команды анимаций показывают скрытого персонажа и прерывают текущую сценку. Во время перетаскивания сначала отпустите кнопку мыши.
+### macOS
 
-Побег с курсором запускается только по команде. Оставьте мышь неподвижной на экране персонажа. Он подбежит к указателю и перенесёт его за 1,5 секунды. Чтобы отменить побег, сдвиньте мышь, нажмите любую кнопку мыши или Esc. Указатель останется в месте остановки. При обычном следовании за курсором управление мышью остаётся у вас.
-
-Сначала откройте приложение. Выключение скрывает котёнка и останавливает анимацию. Приложение продолжает принимать сочетания клавиш. Для полного выхода выберите «Выйти из Mintu» в настройках.
-
-## macOS
-
-В Finder откройте Mintu.app. Меню доступно также через лапку в строке меню.
-Для сборки из исходников нужен Swift с macOS SDK. Из корня проекта выполните
+Install the Xcode Command Line Tools, then run these commands from the repository root.
 
 ```sh
 ./build.sh
-open Mintu.app
+open Pawsway.app
 ```
 
-## Windows 11
+Click the paw in the menu bar or press **Control + Option + 3** to open settings.
 
-Закройте старую версию через меню в трее. Распакуйте Mintu-Windows11.zip целиком в новую папку с правом записи. Не переносите старые PNG или EXE. Запустите Start.cmd один раз. Он соберёт Mintu.exe, проверит пять встроенных скинов и дождётся появления окна. Для следующих запусков открывайте Mintu.exe. Подробности в [инструкции](Windows/README.txt). Движение ограничено основным монитором. Параметры сохраняются в HKCU\Software\Mintuuu.
+### Windows 11
 
-Если запуск не удался, проверьте сообщение в консоли и файл `Mintu-build.log` рядом со Start.cmd. Ошибки приложения записываются в `%LOCALAPPDATA%\Mintu\Mintu.log`. Вставьте этот путь в адресную строку Проводника. При сбое загрузки сохранённого скина приложение попробует следующий. Если сочетание занято, откройте меню «Персонаж» через значок Mintu рядом с часами.
+Download and extract the repository, open the [Windows](Windows) folder and double-click **Start.cmd**. Keep all 14 PNG files together with the source and launcher. The script uses the .NET Framework compiler to build Pawsway.exe, checks the embedded skins and launches the app. After that, open **Pawsway.exe** directly.
 
-## Плавность и нагрузка
+Right-click the tray icon or press **Alt + Shift + 3** to open settings. Pawsway uses the primary monitor on Windows. See the [Windows guide](Windows/README.txt) for updates and troubleshooting.
 
-При перетаскивании Mintu ориентируется на частоту экрана. На macOS целевая частота при захвате до 120 Гц, а на Windows для этой анимации предусмотрено 120 поз в секунду. Фактическая частота зависит от экрана и системы. В покое приложение обновляет персонажа около 20 раз в секунду, во сне около 12. Скрытие через сочетание клавиш останавливает обновления. [Превью перетаскивания в 60 FPS](Grab.mp4).
+## Choose a skin
 
-При обновлении Windows распакуйте весь архив в одну папку и заново запустите Start.cmd. Старые таблицы кадров несовместимы с новым кодом.
+The menus are in Russian. On Mac, click a preview in settings. On Windows, open **Персонаж** (Character) and click a preview. The character changes immediately and Pawsway remembers your choice.
 
-## Проверка и обновление графики на Mac
+The five built-in characters are Mint (Мята), Peach (Персик), Lilac (Сирень), Frost (Иней) and Femme Soule. Selecting Frost starts a four-second dance followed by a water break. Select Frost again to replay it.
 
-После сборки выполните `.build/Mintu --test` для проверки движения и рендеринга. После изменения рисунка выполните `.build/Mintu --export` для обновления Windows/skin*.png. Базовый комплект содержит 540 кадров. Для обновления архива выполните
+### Add a custom skin
+
+1. Choose **Открыть папку Skins…** (Open Skins folder). This creates a folder beside Pawsway.app or Pawsway.exe.
+2. Copy [skin0.png](Windows/skin0.png) into that folder, give the copy a unique name and edit it. Keep the original files in Windows intact.
+3. Reopen settings to refresh the previews. Click the new skin to try it. Select it again after editing to reload the file.
+
+Each custom skin is one transparent **2592 × 4320 PNG** containing 18 columns and 30 rows of 144 × 144 pixel frames. Read across each row from the top left. The first frame supplies the thumbnail. Files with the wrong dimensions are disabled. The separate Femme Soule pages use a different format.
+
+| Animation | Frame count | Zero-based slots |
+| --- | ---: | --- |
+| Idle | 24 | 0–23 |
+| Run | 48 | 24–71 |
+| Sleep | 24 | 72–95 |
+| Sit | 24 | 96–119 |
+| Dance | 60 | 120–179 |
+| Drink | 192 | 180–371 |
+| Grab / struggle | 120 | 372–491 |
+| Carry | 48 | 492–539 |
+
+## Keyboard shortcuts
+
+Hold **Control + Option** on macOS or **Alt + Shift** on Windows and press a key below. Use the top number row.
+
+| Key | Action |
+| --- | --- |
+| 1 / 2 | Show / hide |
+| **3** | **Open settings at the pointer** |
+| ← / → | Previous / next skin |
+| F | Switch to Femme Soule |
+| 4 | Dance |
+| 5 | Drink |
+| 6 | Start a cursor chase |
+| 7 | Sleep |
+| 8 | Sit |
+| 9 | Follow the pointer |
+| 0 | Struggle |
+
+Release the character before starting an action. Action shortcuts show a hidden character and interrupt the current activity.
+
+**Cursor chase moves your pointer.** Keep the mouse still on the character’s screen. The character approaches and carries the pointer for 1.5 seconds. Move the mouse, press a mouse button or press Esc to cancel. The pointer stays where the chase stopped. Ordinary following leaves you in control.
+
+Hiding stops animation updates and keeps shortcuts available. Choose **Выйти из Pawsway** to quit. Settings also include size (Размер) and speed (Скорость).
+
+## Development
+
+After building on macOS, run the checks from the repository root. Export only when refreshing the Windows artwork, as this overwrites the bundled sheets.
 
 ```sh
-zip -j Mintu-Windows11.zip Windows/Start.cmd Windows/Mintu.cs Windows/skin*.png Windows/README.txt
+.build/Pawsway --test
+.build/Pawsway --export
+zip -j Pawsway-Windows11.zip Windows/Start.cmd Windows/Pawsway.cs Windows/skin*.png Windows/README.txt
 ```
 
-## Femme Soule
+New animations use `animationFrameCount` in [Export.swift](Sources/Export.swift), exactly 144 frames per loop or completed action. Femme Soule uses ten 12 × 12 sheets, from skin4.png through skin4-9.png. Windows caches the current and previous pages. The four original single-sheet skins retain the 540-frame layout above.
 
-Откройте настройки и выберите «Персонаж» → «Femme Soule». Выбор сохраняется между запусками. Персонаж нарисован по Famme.jpeg и поддерживает все сочетания из таблицы. [Посмотреть знакомые позы](Femme-Soule.png).
+Playback follows the display during active movement, with up to 120 Hz during dragging on supported Macs. Idle and sleep updates drop to about 20 and 12 per second respectively.
 
-## Зимняя героиня
+## Credits
 
-В настройках выберите «Персонаж» → «Иней». При выборе она танцует четыре секунды, затем достаёт бутылку воды, пьёт и бросает бутылку по дуге. Повторный выбор запускает сценку заново. Оба действия также встречаются случайно на остановках у всех персонажей. Превью сохранено в Winter.mp4. Padoru.png — отдельная иллюстрация.
+Femme Soule is an unofficial fan adaptation of a character from [Drunken Goddess Reflux](https://store.steampowered.com/app/4150720/). Character design by odyk. [Alliance Arts announcement](https://alliance-arts.co.jp/news-detail/2793/). Keep Famme.jpeg in the project root for macOS builds.
+
+[Pose reference](Femme-Soule.png) · [Drink animation](Femme-Shot.mp4)

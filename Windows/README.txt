@@ -1,49 +1,39 @@
-Mintu для Windows 11
+Pawsway for Windows 11
 
-1. Закройте старую версию через меню в трее и распакуйте ZIP целиком в новую
-   папку, например в «Документы». Не переносите старые PNG и EXE.
-2. Дважды нажмите Start.cmd. Он компилирует Mintu.cs с помощью csc.exe из
-   .NET Framework 4.x, встраивает пять PNG в Mintu.exe, проверяет их и запускает приложение.
-3. Для повторного запуска открывайте Mintu.exe. Оставшиеся файлы нужны для пересборки.
+Extract all files to a writable folder. Double-click Start.cmd to build with
+the .NET Framework 4.8 compiler, check all five characters and start the app.
+For later launches, open Pawsway.exe. Movement stays on the primary monitor.
 
-Котёнок сам гуляет по основному экрану, иногда идёт за курсором, садится и спит.
-Зажмите левую кнопку мыши на персонаже и перетащите его. Пока вы держите кнопку, персонаж злится и вырывается. После отпускания он три секунды сидит на новом месте, затем снова выбирает маршрут. Прозрачные углы окна пропускают клики.
+Right-click the tray icon or press Alt + Shift + 3. Open Персонаж (Character)
+and click a thumbnail to switch. The selection persists across launches.
 
-Все скины работают в одном EXE. Не переименовывайте файлы.
-Скины переключаются по кругу в порядке Мята → Персик → Сирень → Иней → Femme Soule.
-Выбор сохраняется. Меню выбора доступно по Alt + Shift + 3 → «Персонаж».
+Choose Открыть папку Skins… to create and open Skins beside Pawsway.exe.
+Copy skin0.png into Skins, rename the copy and edit it. Reopen settings to
+refresh. Use a 2592 x 4320 transparent PNG with 18 columns and 30 rows of
+144 x 144 frames. Leave all 14 original PNGs in place for future builds.
 
-Горячие клавиши
+Hold Alt + Shift and press a top-row key or arrow.
 
-Alt + Shift + 1    Показать персонажа
-Alt + Shift + 2    Скрыть персонажа
-Alt + Shift + 3    Открыть настройки
-Alt + Shift + ←    Предыдущий скин
-Alt + Shift + →    Следующий скин
-Alt + Shift + F    Сразу выбрать Femme Soule
-Alt + Shift + 4    Станцевать
-Alt + Shift + 5    Выпить воду и выбросить бутылку
-Alt + Shift + 6    Убежать с курсором
-Alt + Shift + 7    Заснуть
-Alt + Shift + 8    Сесть
-Alt + Shift + 9    Пойти за курсором
-Alt + Shift + 0    Разозлиться и вырываться
+1 / 2   Show / hide
+3       Settings
+← / →   Previous / next skin
+F       Femme Soule
+4       Dance
+5       Drink
+6       Cursor chase (moves your pointer)
+7       Sleep
+8       Sit
+9       Follow the pointer
+0       Struggle
 
-Используйте цифры в верхнем ряду клавиатуры. Команды анимаций показывают скрытого персонажа и прерывают текущую сценку. Во время перетаскивания сначала отпустите кнопку мыши.
+Drag the character with the left mouse button. Release before using actions.
+Move the mouse, click or press Esc to interrupt a cursor chase.
+Hiding stops animation updates. Choose Выйти из Pawsway to quit.
 
-Побег с курсором запускается только по команде. Оставьте мышь неподвижной на экране персонажа. Он подбежит к указателю и перенесёт его за 1,5 секунды. Чтобы отменить побег, сдвиньте мышь, нажмите любую кнопку мыши или Esc. Указатель останется в месте остановки. При обычном следовании за курсором управление мышью остаётся у вас.
+To update, quit first, extract the new version into a fresh folder and
+run Start.cmd again. Copy your personal Skins folder to the new location.
+Settings remain under HKCU\Software\Mintuuu for compatibility.
 
-При выключении котёнка программа остаётся в трее и ждёт команды запуска.
-Для полного выхода выберите «Выйти из Mintu» в настройках. После выхода
-горячие клавиши снова заработают при открытии Mintu.exe.
-Меню также доступно по правому щелчку на значке Mintu рядом с часами.
-
-Если сборка прервётся, окно Start.cmd останется открытым с текстом ошибки.
-Перед пересборкой закройте Mintu через меню. Требуется .NET Framework 4.8 или 4.8.1.
-
-
-Если приложение не запускается, проверьте Mintu-build.log рядом со Start.cmd.
-Ошибки EXE записываются в %LOCALAPPDATA%\Mintu\Mintu.log
-Вставьте путь в адресную строку Проводника. Если сохранённый скин повреждён,
-приложение попробует загрузить следующий. При ошибке проверки в Start.cmd
-нажмите клавишу для попытки запуска с доступными скинами.
+If startup fails, check Pawsway-build.log beside Start.cmd and open
+%LOCALAPPDATA%\Pawsway\Pawsway.log in File Explorer. If a shortcut is
+unavailable, use the tray menu.

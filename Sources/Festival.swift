@@ -1,6 +1,7 @@
 import AppKit
 
-func drawCharacter(_ m: Motion, _ palette: Palette, in c: CGContext) {
+func drawCharacter(_ live: Motion, _ palette: Palette, in c: CGContext) {
+    let m = palette.isFemme ? live.femmePose() : live
     let winter = palette.name == "Иней"
     let ink = palette.ink, snow = 0xFFFCF2, red = 0xEF4562, gold = 0xFFD054
     let glove = winter ? red : palette.fur
@@ -57,7 +58,7 @@ func drawCharacter(_ m: Motion, _ palette: Palette, in c: CGContext) {
         c.translateBy(x:-60,y:-60)
     }
     if m.direction < 0 { c.translateBy(x:120,y:0); c.scaleBy(x:-1,y:1) }
-    if dance {
+    if dance && !palette.isFemme {
         c.translateBy(x:60+6*wave,y:10+bob)
         c.rotate(by:-0.15*wave)
         c.scaleBy(x:0.9,y:0.9)
@@ -158,8 +159,14 @@ func drawCharacter(_ m: Motion, _ palette: Palette, in c: CGContext) {
             }
             let fistX = 60+s*(35+4*shake)
             let fistY = 36+s*15*kick
-            line(60+s*19,palette.isFemme ? 50 : 35,fistX,fistY,ink,15)
-            line(60+s*19,palette.isFemme ? 50 : 35,fistX,fistY,palette.isFemme ? palette.shade : glove,10)
+            if palette.isFemme {
+                let hand = CGPoint(x:60+s*(30+3*shake),y:76+s*11*kick)
+                femmeReach(c,side:s < 0 ? 0 : 1,hand:hand)
+                line(hand.x+s*4,hand.y-2*s*kick,hand.x+s*6,hand.y-9*s*kick,red,1.8)
+                continue
+            }
+            line(60+s*19,35,fistX,fistY,ink,15)
+            line(60+s*19,35,fistX,fistY,glove,10)
             oval(fistX,fistY,16,16,glove,2.5)
             for d in [-3.0,2.0] {
                 line(fistX+d,fistY+5,fistX+d,fistY+2,ink,1.6)
@@ -177,7 +184,8 @@ func drawCharacter(_ m: Motion, _ palette: Palette, in c: CGContext) {
                 fill(snow,0)
             }
         }
-        c.translateBy(x:24,y:92)
+        c.translateBy(x:palette.isFemme ? 43 : 24,y:palette.isFemme ? 106 : 92)
+        if palette.isFemme { c.scaleBy(x:0.62,y:0.62) }
         c.rotate(by:0.15*shake)
         for _ in 0..<4 {
             for (tint,w) in [(snow,6.0),(0xF02945,3.5)] {
@@ -192,9 +200,13 @@ func drawCharacter(_ m: Motion, _ palette: Palette, in c: CGContext) {
     }
     if carry {
         let h = 43+4*abs(stride)
-        line(78,palette.isFemme ? 51 : 33,88,h,ink,16)
-        line(78,palette.isFemme ? 51 : 33,88,h,palette.isFemme ? palette.shade : glove,11)
-        oval(88,h,16,15,glove,2)
+        if palette.isFemme {
+            femmeReach(c,side:1,hand:CGPoint(x:84,y:63+4*abs(stride)),shoulderY:84.5+3*abs(stride))
+        } else {
+            line(78,33,88,h,ink,16)
+            line(78,33,88,h,glove,11)
+            oval(88,h,16,15,glove,2)
+        }
         for i in 0..<3 {
             let y = 24+Double(i)*11
             let x = 6+Double(i)*3+stride*3
@@ -203,7 +215,7 @@ func drawCharacter(_ m: Motion, _ palette: Palette, in c: CGContext) {
         star(101,57+stride*3,6)
         if !palette.isFemme { line(71,68,82,68,ink,3) }
     }
-    if drink {
+    if drink && !palette.isFemme {
         func ramp(_ a:Double,_ b:Double) -> Double {
             let u = max(0,min(1,(t-a)/(b-a)))
             return u*u*(3-2*u)
@@ -213,20 +225,20 @@ func drawCharacter(_ m: Motion, _ palette: Palette, in c: CGContext) {
         let off = ramp(1.45,1.95)-ramp(4.45,4.85)
         let sip = ramp(1.95,2.55)-ramp(3.95,4.45)
         let x = 88-20*out-7*sip
-        let y = 21+25*out+((palette.isFemme ? 17 : 13)+breath)*sip
+        let y = 21+25*out+(13+breath)*sip
         let angle = sip*(1.91+0.11*sin(t*10))
         let wind = ramp(5.3,5.7)
         let fling = ramp(5.7,6)
+        let reachX = 26*wind-13*fling
         let relax = ramp(6,6.45)
-        let gripX = x+sin(angle)*23*out+26*wind-13*fling-6*relax
+        let gripX = x+sin(angle)*23*out+reachX-6*relax
         let gripY = y-cos(angle)*23*out+12*wind+24*fling-26*relax
         let reach = ramp(0.3,0.85)-ramp(5.25,5.75)
         let capX = 39+(68-39)*reach-32*off
         let capY = 32+16*reach+4*twist-13*off + 4*sin(twist * .pi)
         for (sx,ex,ey) in [(79.0,gripX,gripY),(41.0,capX,capY)] {
-            let sy = palette.isFemme ? 51.0 : 35.0
-            line(sx,sy,ex,ey,ink,13)
-            line(sx,sy,ex,ey,palette.isFemme ? palette.shade : glove,9)
+            line(sx,35,ex,ey,ink,13)
+            line(sx,35,ex,ey,glove,9)
         }
         c.saveGState()
         if t >= 6 {
@@ -240,7 +252,7 @@ func drawCharacter(_ m: Motion, _ palette: Palette, in c: CGContext) {
             c.translateBy(x:0,y:18)
             c.setAlpha(1-ramp(7.7,8))
         } else {
-            c.translateBy(x:x+26*wind-13*fling,y:y+12*wind+24*fling)
+            c.translateBy(x:x+reachX,y:y+12*wind+24*fling)
             c.rotate(by:angle)
         }
         c.scaleBy(x:out+0.001,y:out+0.001)

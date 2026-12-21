@@ -3,6 +3,11 @@ import AppKit
 final class PetView: NSView {
     var motion = Motion()
     var palette = Palette.all[0]
+    var sheet: SkinSheet?
+    private func render(_ c: CGContext) {
+        if let sheet { sheet.draw(motion,in:c) }
+        else { drawCharacter(motion,palette,in:c) }
+    }
     var onGrab: (() -> Void)?
     private let sample = CGContext(data:nil,width:1,height:1,bitsPerComponent:8,
         bytesPerRow:4,space:CGColorSpaceCreateDeviceRGB(),
@@ -30,7 +35,7 @@ final class PetView: NSView {
         c.clear(CGRect(x:0,y:0,width:1,height:1))
         c.translateBy(x:0.5-point.x,y:0.5-point.y)
         c.scaleBy(x:bounds.width/120,y:bounds.height/120)
-        drawCharacter(motion,palette,in:c)
+        render(c)
         return (c.data?.load(fromByteOffset:3,as:UInt8.self) ?? 0) > 55
     }
 
@@ -38,12 +43,12 @@ final class PetView: NSView {
         guard let c = NSGraphicsContext.current?.cgContext else { return }
         c.clear(bounds)
         c.scaleBy(x:bounds.width/120,y:bounds.height/120)
-        drawCharacter(motion,palette,in:c)
+        render(c)
     }
 
 }
 
-final class Companion: NSObject, NSApplicationDelegate {
+final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let pet = PetView()
     let panel = NSPanel(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
     let defaults = UserDefaults.standard
@@ -70,8 +75,12 @@ final class Companion: NSObject, NSApplicationDelegate {
             self.schedule(120)
         }
         status = NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
-        status.button?.image = NSImage(systemSymbolName:"pawprint.fill",accessibilityDescription:"Mintu")
-        status.button?.toolTip = "Mintu"
+        status.button?.image = NSImage(systemSymbolName:"pawprint.fill",accessibilityDescription:"Pawsway")
+        status.button?.toolTip = "Pawsway"
+        if let name = defaults.string(forKey:"sheet"),
+           let url = SkinSheet.files().first(where:{ $0.lastPathComponent == name }) {
+            pet.sheet = SkinSheet(url)
+        }
         configure()
         guard let screen = NSScreen.main?.visibleFrame else { return }
         pet.motion.x = screen.midX-size/2
@@ -83,11 +92,20 @@ final class Companion: NSObject, NSApplicationDelegate {
             case 3: self?.pet.motion.cancelChase(); self?.status.menu?.popUp(positioning:nil,at:NSEvent.mouseLocation,in:nil)
             case 11...13:
                 guard let self else { return }
-                let skins = Palette.all
-                let current = skins.firstIndex { $0.name == self.pet.palette.name } ?? 0
-                let index = id == 13 ? skins.firstIndex { $0.isFemme } ?? current :
-                    (current + (id == 11 ? -1 : 1) + skins.count) % skins.count
-                self.applyOption("color",index)
+                let files = SkinSheet.files()
+                let builtins = Palette.all.count
+                let count = builtins + files.count
+                let current = files.firstIndex { $0 == self.pet.sheet?.url }.map { builtins + $0 }
+                    ?? Palette.all.firstIndex { $0.name == self.pet.palette.name } ?? 0
+                if id == 13 {
+                    self.applyOption("color",Palette.all.firstIndex { $0.isFemme } ?? 0)
+                } else {
+                    for step in 1...count {
+                        let i = (current + (id == 11 ? -step : step) + count) % count
+                        if i < builtins { self.applyOption("color",i); break }
+                        if let sheet = SkinSheet(files[i-builtins]) { self.choose(sheet); break }
+                    }
+                }
                 self.start()
             default:
                 guard let self, let screen = self.panel.screen ?? NSScreen.main else { return }
@@ -98,7 +116,7 @@ final class Companion: NSObject, NSApplicationDelegate {
         start()
         if !keys.register() {
             let alert = NSAlert()
-            alert.messageText = "Не все сочетания Mintu доступны. Используйте меню с лапкой."
+            alert.messageText = "Не все сочетания Pawsway доступны. Используйте меню с лапкой."
             alert.runModal()
         }
     }
@@ -167,7 +185,12 @@ final class Companion: NSObject, NSApplicationDelegate {
             }
             return selected
         }
-        pet.palette = Palette.all[choice("color","Персонаж",Palette.all.map { $0.name },0)]
+        menu.delegate = self
+        let color = defaults.integer(forKey:"color")
+        pet.palette = Palette.all[pet.sheet == nil && Palette.all.indices.contains(color) ? color : 0]
+        menu.addItem(.separator())
+        _ = item("Открыть папку Skins…",#selector(openSkins),in:menu)
+        menu.addItem(.separator())
         pet.motion.selectCharacter(femme:pet.palette.isFemme)
         size = [84.0,120,168][choice("size","Размер",["Маленький","Средний","Большой"],1)]
         pet.motion.speed = [70.0,140,240][choice("speed","Скорость",["Медленно","Обычно","Быстро"],1)]
@@ -175,10 +198,62 @@ final class Companion: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         _ = item("Запустить    ⌃⌥1",#selector(start),in:menu)
         _ = item("Выключить    ⌃⌥2",#selector(stop),in:menu)
-        _ = item("Выйти из Mintu",#selector(quit),in:menu)
+        _ = item("Выйти из Pawsway",#selector(quit),in:menu)
         status.menu = menu
 
     }
+    // Rebuild only the preview rows when the menu opens. Retain no inactive sheets.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        while let first = menu.items.first, !first.isSeparatorItem { menu.removeItem(at:0) }
+        var row = 0
+        func card(_ title:String, _ palette:Palette?, _ sheet:SkinSheet?, _ url:URL? = nil) {
+            let entry = menu.insertItem(withTitle:title,action:#selector(selectSkin(_:)),keyEquivalent:"",at:row)
+            entry.target = self
+            entry.tag = row
+            row += 1
+            entry.representedObject = url
+            guard palette != nil || sheet != nil else {
+                entry.action = nil
+                entry.title += "  ·  неверный PNG"
+                return
+            }
+            let c = CGContext(data:nil,width:120,height:120,bitsPerComponent:8,bytesPerRow:0,
+                space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
+            if let palette { drawCharacter(Motion(),palette,in:c) }
+            else { sheet?.draw(Motion(),in:c) }
+            if let image = c.makeImage() { entry.image = NSImage(cgImage:image,size:NSSize(width:54,height:54)) }
+            entry.state = pet.sheet?.url == url && (url != nil || palette?.name == pet.palette.name) ? .on : .off
+        }
+        for palette in Palette.all { card(palette.name,palette,nil) }
+        for url in SkinSheet.files() {
+            autoreleasepool { card(url.deletingPathExtension().lastPathComponent,nil,SkinSheet(url),url) }
+        }
+    }
+
+    @objc func openSkins() {
+        do {
+            try FileManager.default.createDirectory(at:SkinSheet.folder,withIntermediateDirectories:true)
+            NSWorkspace.shared.open(SkinSheet.folder)
+        } catch { NSAlert(error:error).runModal() }
+    }
+
+    private func choose(_ sheet: SkinSheet) {
+        pet.motion.cancelChase()
+        pet.motion.release()
+        pet.sheet = sheet
+        defaults.set(sheet.url.lastPathComponent,forKey:"sheet")
+        configure()
+        pet.needsDisplay = true
+    }
+
+    @objc func selectSkin(_ sender:NSMenuItem) {
+        if let url = sender.representedObject as? URL {
+            guard let sheet = SkinSheet(url) else { return }
+            choose(sheet)
+        } else { applyOption("color",sender.tag) }
+        start()
+    }
+
     @objc func selectOption(_ sender: NSMenuItem) {
         guard let key = sender.representedObject as? String else { return }
         applyOption(key,sender.tag)
@@ -187,6 +262,11 @@ final class Companion: NSObject, NSApplicationDelegate {
     private func applyOption(_ key:String,_ index:Int) {
         pet.motion.cancelChase()
         pet.motion.release()
+        if key == "color" {
+            pet.sheet = nil
+            defaults.removeObject(forKey:"sheet")
+            pet.needsDisplay = true
+        }
         defaults.set(index,forKey:key)
         configure()
         if key == "color" && index == 3 { pet.motion.introduceWinter() }
@@ -228,7 +308,7 @@ if CommandLine.arguments.contains("--export") {
     runChecks()
 } else {
     guard !NSScreen.screens.isEmpty else {
-        fputs("Mintu requires a macOS desktop session with a display.\n", stderr)
+        fputs("Pawsway requires a macOS desktop session with a display.\n", stderr)
         exit(1)
     }
     let app = NSApplication.shared

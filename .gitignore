@@ -3,3 +3,12 @@ Mintu.app/
 .DS_Store
 Windows/Mintu.exe
 Mintu-Windows11.zip
+
+Pawsway.app/
+Windows/Pawsway.exe
+Pawsway-Windows11.zip
+Windows/*.log
+Skins/
+Windows/Skins/
+*.bundle
+.idea/
