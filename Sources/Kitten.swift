@@ -47,7 +47,7 @@ func drawKitten(_ m: Motion, _ palette: Palette, in c: CGContext) {
     c.translateBy(x:3.6,y:0.6)
     c.scaleBy(x:0.94,y:0.94)
     if m.direction < 0 { c.translateBy(x: 120,y: 0); c.scaleBy(x: -1,y: 1) }
-    if !grabbed {
+    if !grabbed && !m.dangling {
         c.setAlpha(0.16)
         oval(60,11,69,7,ink)
         c.setAlpha(1)
@@ -64,6 +64,15 @@ func drawKitten(_ m: Motion, _ palette: Palette, in c: CGContext) {
         c.strokePath()
     }
     for side in [-1.0,1.0] {
+        if m.dangling {
+            let swing = side*breath
+            let foot = 60+side*14+6*swing
+            let h = 9+3*(1-swing)
+            oval(60+side*14+3*swing,h+7,13,19,shade,2.5)
+            oval(foot,h,17,12,fur,2.5)
+            oval(foot,h,8,5,0xFF9B98)
+            continue
+        }
         if grabbed {
             let foot = 60+side*(15+stride*9)
             let h = 13+side*stride*6

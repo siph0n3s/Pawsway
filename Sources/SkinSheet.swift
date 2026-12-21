@@ -8,6 +8,7 @@ struct SkinSheet {
     static let offsets = clips.reduce(into:[0]) { $0.append($0.last! + legacyCounts[$1]!) }
     let url: URL
     let pages: [CGImage]
+    let dangle: CGImage?
 
     static func files(in directory: URL = folder) -> [URL] {
         let files = try? FileManager.default.contentsOfDirectory(at:directory,includingPropertiesForKeys:nil,options:.skipsHiddenFiles)
@@ -24,10 +25,16 @@ struct SkinSheet {
                 guard let page = Self.read(file,columns:sheetColumns,count:legacyCounts[mode]!) else { return nil }
                 images.append(page)
             }
+            let extra = url.appendingPathComponent("Dangle.png")
+            if FileManager.default.fileExists(atPath:extra.path) {
+                guard let image = Self.read(extra,columns:sheetColumns,count:animationFrameCount) else { return nil }
+                dangle = image
+            } else { dangle = nil }
             pages = images
         } else {
             guard let page = Self.read(url,columns:18,count:Self.offsets.last!) else { return nil }
             pages = [page]
+            dangle = nil
         }
     }
 
@@ -59,9 +66,10 @@ struct SkinSheet {
         let slot = Self.slot(m)
         let page = pages.count == 1 ? 0 : Self.offsets.lastIndex(where:{ $0 <= slot })!
         let columns = pages.count == 1 ? 18 : sheetColumns
-        let index = slot-Self.offsets[page]
+        let extra = m.dangling ? dangle : nil
+        let index = extra == nil ? slot-Self.offsets[page] : m.outing.frame
         let rect = CGRect(x:index%columns*tileSize,y:index/columns*tileSize,width:tileSize,height:tileSize)
-        guard let frame = pages[page].cropping(to:rect) else { return }
+        guard let frame = (extra ?? pages[page]).cropping(to:rect) else { return }
         c.saveGState()
         c.translateBy(x:60,y:60)
         c.rotate(by:m.tilt)

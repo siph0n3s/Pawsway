@@ -77,7 +77,7 @@ func drawCharacter(_ live: Motion, _ palette: Palette, in c: CGContext) {
         drawKitten(cat,palette,in:c)
     } else {
         let asleep = m.mode == .sleep
-        c.setAlpha(grabbed ? 0 : 0.16)
+        c.setAlpha(grabbed || m.dangling ? 0 : 0.16)
         oval(60,10,68,7,ink)
         c.setAlpha(1)
         if asleep || m.mode == .sit {
@@ -85,6 +85,15 @@ func drawCharacter(_ live: Motion, _ palette: Palette, in c: CGContext) {
             c.scaleBy(x:1,y:asleep ? 0.73 : 0.88)
         }
         for s in [-1.0,1.0] {
+            if m.dangling {
+                let swing = s*breath
+                let x = 60+s*13+6*swing
+                let y = 9+3*(1-swing)
+                line(60+s*12,25,x,y,ink,12)
+                box(x-9,y-6,18,13,5,ink)
+                line(x-5,y-3,x+5,y-3,gold,2)
+                continue
+            }
             if grabbed {
                 let x = 60+s*(16+10*kick)
                 let y = 13+6*s*kick

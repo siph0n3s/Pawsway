@@ -407,7 +407,7 @@ func drawFemme(_ m:Motion,in c:CGContext) {
     c.translateBy(x:60,y:111.5)
     c.scaleBy(x:0.36,y:-0.36)
     c.translateBy(x:-83,y:drop-lift)
-    if m.mode == .sit { details.seat() }
+    if m.mode == .sit && !m.dangling { details.seat() }
     let lean = dancing ? 0.095*stride : (m.mode == .run ? 0.076 : 0)
     c.saveGState()
     pivot(c,68,164,0.076*sin(rhythm-0.45)+0.115*stride-0.23*b-(seated ? 0.56 : 0))
@@ -425,7 +425,12 @@ func drawFemme(_ m:Motion,in c:CGContext) {
         let k = s*stride
         let knee, ankle: CGPoint
         let toe: Double
-        if m.mode == .sit {
+        if m.dangling {
+            let swing = s*breath
+            knee = CGPoint(x:94+s*10,y:181+2*s)
+            ankle = CGPoint(x:95+s*10+14*swing,y:239-4*swing*swing)
+            toe = -0.13+0.21*swing
+        } else if m.mode == .sit {
             knee = CGPoint(x:94+s*8,y:178+2*s)
             ankle = CGPoint(x:98-s*8+6*sin(rhythm-0.4),y:229+s*5+3*breath)
             toe = -0.21+0.14*breath

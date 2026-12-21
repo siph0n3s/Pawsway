@@ -1,6 +1,7 @@
 import AppKit
 
 func runChecks() {
+    checkDesktop()
     checkBehavior()
     var m = Motion()
     let bounds = CGRect(x:-800,y:40,width:800,height:600)
@@ -251,4 +252,66 @@ private func checkBehavior() {
     }
     precondition(data.count == offset)
     print("Behavior checks passed, including 30 simulated minutes and all Windows reaction samples.")
+}
+
+private func checkDesktop() {
+    let main = CGRect(x:0,y:0,width:1300,height:900)
+    let other = CGRect(x:-1100,y:-120,width:1100,height:850)
+    let a = CGRect(x:175,y:260,width:420,height:450)
+    let b = CGRect(x:750,y:340,width:410,height:340)
+    let front = CGRect(x:150,y:100,width:340,height:450)
+    let screens = [main,other]
+    let covered = Ledge.visible([(3,front),(1,a),(2,b)],areas:screens,size:120)
+    precondition(covered.map { $0.id } == [2])
+    var world = Desktop(areas:screens,windows:Ledge.visible([(1,a),(2,b)],areas:screens,size:120))
+    var trip = Excursion(), p = CGPoint(x:50,y:740), facing = 1.0
+    func tick(_ drop:Bool = false) {
+        let current = other.contains(CGPoint(x:p.x+60,y:p.y+60)) ? other : main
+        _ = trip.update(1/60,world:world,area:current,size:120,position:&p,direction:&facing,
+                        canStart:true,dropped:drop,speed:140)
+        precondition(p.x.isFinite && p.y.isFinite && (0..<animationFrameCount).contains(trip.frame))
+    }
+    trip.requested = true
+    var seen = Set<Excursion.Step>()
+    var hidden = false
+    for _ in 0..<2000 {
+        tick()
+        if let step = trip.step { seen.insert(step) }
+        hidden = hidden || (trip.mask != nil && p.y >= b.minY)
+    }
+    precondition(seen.isSuperset(of:[.approach,.climb,.walk,.perch,.jump,.hide,.fall,.ground]) && hidden)
+    trip.cancel()
+    p = CGPoint(x:245,y:a.minY-112)
+    tick(true)
+    precondition(trip.step == .perch)
+    let before = p
+    world.windows = Ledge.visible([(1,a.offsetBy(dx:45,dy:-30))],areas:screens,size:120)
+    tick()
+    precondition(abs(p.x-before.x-45)<0.001 && abs(p.y-before.y+30)<0.001)
+    world.windows = []
+    tick()
+    precondition(trip.step == .fall)
+    for _ in 0..<90 { tick() }
+    precondition(trip.step == .ground && abs(p.y-780)<0.01)
+    var clung = false, crossed = false
+    for _ in 0..<4500 {
+        tick()
+        if trip.step == .cling { clung = true }
+        if trip.step == .ground && other.contains(p) { crossed = true }
+    }
+    precondition(clung && crossed)
+    var pet = Motion()
+    pet.desktop = world
+    pet.visitWindows()
+    pet.advance(0.05,bounds:Desktop.flip(main),size:120,cursor:.zero)
+    precondition(pet.outing.active)
+    pet.grab(at:.zero)
+    precondition(!pet.outing.active && pet.mode == .grabbed)
+    for folder in skinFolders {
+        autoreleasepool {
+            let url = URL(fileURLWithPath:"Windows/Skins/"+folder+"/Dangle.png")
+            precondition(SkinSheet.read(url,columns:sheetColumns,count:animationFrameCount) != nil)
+        }
+    }
+    print("Desktop checks passed: two displays, occlusion, traversal, moving and minimized windows.")
 }

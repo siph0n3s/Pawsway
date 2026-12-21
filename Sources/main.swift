@@ -8,6 +8,18 @@ final class PetView: NSView {
         let pose = motion.reactionPose
         c.saveGState()
         defer { c.restoreGState() }
+        if let mask = motion.outing.mask {
+            let s = bounds.width/120
+            c.addRect(CGRect(x:0,y:0,width:120,height:120))
+            c.addRect(CGRect(x:(mask.minX-motion.x)/s,y:(-mask.maxY-motion.y)/s,
+                             width:mask.width/s,height:mask.height/s))
+            c.clip(using:.evenOdd)
+        }
+        if motion.outing.rotation != 0 {
+            c.translateBy(x:60,y:60)
+            c.rotate(by:motion.outing.rotation)
+            c.translateBy(x:-60,y:-60)
+        }
         let shift = motion.reaction == .peek ? pose.x*120*motion.direction : 0
         c.translateBy(x:60+shift,y:10)
         c.rotate(by:pose.angle*motion.direction)
@@ -30,7 +42,7 @@ final class PetView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard motion.mode == .grabbed, let screen = window?.screen else { return }
+        guard motion.mode == .grabbed, let screen = NSScreen.screens.first(where:{ $0.frame.contains(NSEvent.mouseLocation) }) ?? window?.screen else { return }
         motion.advance(0,bounds:screen.visibleFrame,size:bounds.width,cursor:NSEvent.mouseLocation)
         motion.release()
     }
@@ -67,6 +79,8 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var screenClock: AnyObject?
     private var frameRate = 0
     let keys = HotKeys()
+    private var nextWindowRead = 0.0
+    private var useWindows: Bool { !defaults.bool(forKey:"ignoreWindows") }
     private var nextClockCheck = 0.0
     private var stateMenu = NSMenu()
 
@@ -88,6 +102,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.contentView = pet
         pet.onGrab = { [weak self] in
             guard let self else { return }
+            self.nextWindowRead = 0
             self.last = ProcessInfo.processInfo.systemUptime
             self.schedule(120)
         }
@@ -150,6 +165,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         last = ProcessInfo.processInfo.systemUptime
         pet.motion.previousCursor = nil
         nextClockCheck = 0
+        nextWindowRead = 0
         panel.orderFrontRegardless()
         tick()
     }
@@ -210,6 +226,8 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         _ = item("Открыть папку Skins…",#selector(openSkins),in:menu)
         menu.addItem(.separator())
+        item("Играть с окнами",#selector(toggleWindows),in:menu).state = useWindows ? .on : .off
+        if useWindows { _ = item("Прогуляться по окнам сейчас",#selector(visit),in:menu) }
         stateMenu = NSMenu()
         item("Состояние",nil,in:menu).submenu = stateMenu
         pet.motion.selectCharacter(femme:pet.palette.isFemme)
@@ -298,6 +316,21 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         configure()
         if key == "color" && index == 3 { pet.motion.introduceWinter() }
     }
+    @objc func toggleWindows() {
+        defaults.set(useWindows,forKey:"ignoreWindows")
+        pet.motion.outing.cancel()
+        pet.motion.dangling = false
+        pet.motion.desktop = nil
+        nextWindowRead = 0
+        configure()
+    }
+
+    @objc func visit() {
+        pet.motion.visitWindows()
+        nextWindowRead = 0
+        start()
+    }
+
     @objc func quit() { NSApp.terminate(nil) }
 
     func tick() {
@@ -305,7 +338,16 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let elapsed = now-last
         let dt = min(elapsed,0.1)
         last = now
-        guard let screen = panel.screen ?? NSScreen.main else { return }
+        let cursor = NSEvent.mouseLocation
+        let center = CGPoint(x:pet.motion.x+size/2,y:pet.motion.y+size/2)
+        let location = pet.motion.mode == .grabbed ? cursor : center
+        guard let screen = NSScreen.screens.first(where:{ $0.frame.contains(location) }) ?? panel.screen ?? NSScreen.main else { return }
+        if pet.motion.outing.tracking && nextWindowRead-now > 0.05 { nextWindowRead = now }
+        if useWindows && now >= nextWindowRead {
+            pet.motion.desktop = Desktop.read(size:size)
+            let tracking = pet.motion.outing.tracking || pet.motion.mode == .grabbed
+            nextWindowRead = now+(tracking ? 0.05 : 1.0)
+        }
         if pet.motion.chasing && (NSEvent.pressedMouseButtons != 0 || CGEventSource.keyState(.combinedSessionState,key:53) || elapsed > 0.2) {
             pet.motion.cancelChase()
         }
@@ -325,8 +367,8 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
             pet.motion.release()
         }
         let lifted = pet.motion.y+size*pet.motion.reactionPose.y
-        let origin = CGPoint(x:pet.motion.x,y:min(screen.visibleFrame.maxY-size,lifted))
-        let scale = panel.backingScaleFactor
+        let origin = CGPoint(x:pet.motion.x,y:pet.motion.outing.active ? lifted : min(screen.visibleFrame.maxY-size,lifted))
+        let scale = screen.backingScaleFactor
         let snapped = CGPoint(x:(origin.x*scale).rounded()/scale,y:(origin.y*scale).rounded()/scale)
         if snapped != panel.frame.origin { panel.setFrameOrigin(snapped) }
         let ignore = pet.motion.mode != .grabbed && !pet.containsCharacter(panel.mouseLocationOutsideOfEventStream)

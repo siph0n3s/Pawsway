@@ -23,7 +23,7 @@ Click the paw in the menu bar or press **Control + Option + 3** to open settings
 
 Download and extract the repository, open the [Windows](Windows) folder and double-click **Start.cmd**. Keep the [Skins](Windows/Skins) folder beside the source and launcher. The script uses the .NET Framework compiler to build Pawsway.exe, checks the embedded skins and launches the app. After that, open **Pawsway.exe** directly.
 
-Right-click the tray icon or press **Alt + Shift + 3** to open settings. Pawsway uses the primary monitor on Windows. See the [Windows guide](Windows/README.txt) for updates and troubleshooting.
+Right-click the tray icon or press **Alt + Shift + 3** to open settings. See the [Windows guide](Windows/README.txt) for updates and troubleshooting.
 
 ## How your companion behaves
 
@@ -36,6 +36,16 @@ Open **Состояние** (State) in settings for a snapshot of energy, mood, 
 - Spending time together builds attachment, making visits more frequent. Only attachment persists between launches. Pawsway saves it locally and does not record pointer history.
 
 Hiding the pet pauses its behavior. All skins share one personality.
+
+## Playing on windows
+
+Leave about one character height above a window and a clear stretch of its top edge. Open settings and choose **Прогуляться по окнам сейчас** (Explore windows now), or drop the character with its feet near the top edge. Move the window to take the pet along. Minimize it and the pet falls to the bottom of the work area.
+
+Pawsway can climb a side, walk along the top, sit and swing its feet, jump to a second visible window, or duck behind the frame. Hiding uses a local mask on the pet. It never changes the order of your windows. When there is no suitable ledge it can cling to the edge of the screen and rest above the taskbar or Dock.
+
+Drag the pet between displays or let it explore on its own. macOS uses screen points and the display’s backing scale. Windows uses physical coordinates and a PerMonitorV2 manifest. Uncheck **Играть с окнами** (Play on windows) to turn off automatic excursions and window tracking. You can still drag the pet between screens.
+
+Pawsway reads window bounds, stacking order and identifiers through Core Graphics or Win32 and DWM. It does not capture screen images, store window names, request Accessibility access or require administrator privileges. If geometry is unavailable, the pet uses the screen edges. Maximized windows often leave too little space above them.
 
 ## Choose a skin
 
@@ -61,8 +71,9 @@ Each folder represents one character. Each transparent PNG contains a single act
 | Drink.png | 192 | 1728 × 2304 |
 | Grabbed.png | 120 | 1728 × 1440 |
 | Carry.png | 48 | 1728 × 576 |
+| Dangle.png (optional) | 144 | 1728 × 1728 |
 
-Mint, Peach, Lilac and Frost use this layout. The built-in [FemmeSoule](Windows/Skins/FemmeSoule) has a dedicated layout with 144 frames per file and two additional actions, `ExtraA.png` and `ExtraB.png`. For custom folders, use the eight-file layout above. Older 2592 × 4320 single-sheet PNGs still work directly inside Skins.
+Mint, Peach, Lilac and Frost use this layout. The built-in [FemmeSoule](Windows/Skins/FemmeSoule) has a dedicated layout with 144 frames per file and two additional actions, `ExtraA.png` and `ExtraB.png`. Custom folders need the original eight actions. Without Dangle.png, they use Sit.png on window edges. Older 2592 × 4320 single-sheet PNGs still work directly inside Skins.
 
 Windows embeds the five built-in folders when you run Start.cmd. Rebuild after editing built-in artwork. Custom skins load directly from disk.
 

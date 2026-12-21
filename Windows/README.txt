@@ -1,12 +1,18 @@
 Pawsway for Windows 11
 
 Extract all files to a writable folder. Keep Skins, Behavior.cs,
-Pawsway.cs and Reactions.bin beside Start.cmd. Double-click Start.cmd to build with
+Pawsway.cs, Desktop.cs, Pawsway.manifest and Reactions.bin beside Start.cmd. Double-click Start.cmd to build with
 the .NET Framework 4.8 compiler, check all five characters and start the app.
-For later launches, open Pawsway.exe. Movement stays on the primary monitor.
+For later launches, open Pawsway.exe.
 
 Right-click the tray icon or press Alt + Shift + 3. Open Персонаж (Character)
 and click a thumbnail to switch. The selection persists across launches.
+
+Leave a character-height gap above a window. Select Прогуляться по окнам сейчас
+to explore, or drop the pet with its feet near the window top. Move or minimize
+the window to see it ride or fall. Drag across displays to switch monitors.
+Uncheck Играть с окнами to disable automatic trips and window tracking.
+No administrator privileges are needed.
 
 Open Состояние (State) to see energy, mood, curiosity, boredom and attachment.
 The pet manages its own rest and play. It gets tired sooner from 10 PM to
@@ -14,15 +20,16 @@ The pet manages its own rest and play. It gets tired sooner from 10 PM to
 
 Choose Открыть папку Skins… to create and open Skins beside Pawsway.exe.
 The built-in folders are Mint, Peach, Lilac, Frost and FemmeSoule.
-Copy Mint to Skins\Blueberry and edit the copy. Keep all eight files
+Copy Mint to Skins\Blueberry and edit the copy. Keep all eight required files
 and their original sizes. Each PNG has 12 columns of 144 x 144 frames.
 
 Idle.png    Run.png      Sleep.png    Sit.png
 Dance.png   Drink.png    Grabbed.png  Carry.png
 
+Dangle.png is optional (144 frames, 1728 x 1728). Without it the pet uses Sit.png.
 Reopen settings and click the preview to load your skin. Older single-sheet
 2592 x 4320 PNGs also work directly in Skins. FemmeSoule has a separate
-ten-file format. Run Start.cmd again after editing any built-in skin.
+eleven-file format. Run Start.cmd again after editing any built-in skin.
 
 Hold Alt + Shift and press a top-row key or arrow.
 

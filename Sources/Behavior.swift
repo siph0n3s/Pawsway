@@ -57,8 +57,8 @@ struct Temperament {
 }
 
 enum Reaction: Int, CaseIterable {
-    case inspect, startle, joy, sulk, peek, stretch
-    var duration: Double { [2.4,0.55,0.72,3.6,3.2,1.9][rawValue] }
+    case inspect, startle, joy, sulk, peek, stretch, glide, leap, cover, drop
+    var duration: Double { [2.4,0.55,0.72,3.6,3.2,1.9,1,1.3,2.8,1][rawValue] }
 
     // Normalized translation, tilt in radians and vertical scale. A shared
     // track works with every character, including user-supplied artwork.
@@ -66,6 +66,10 @@ enum Reaction: Int, CaseIterable {
         let t = Double(frame)/Double(animationFrameCount-1)
         let wave = sin(.pi*t), ease = wave*wave
         switch self {
+        case .glide: return (t*t*(3-2*t),1.48*min(1,5*min(t,1-t)),0,1)
+        case .leap: return (t,0.85*4*t*(1-t),0.26*sin(2 * .pi*t),1)
+        case .cover: return (0,0.14*(1-t)+1.02*min(1,1.6*ease),0,1)
+        case .drop: return (0,t*t,-0.21*wave,1)
         case .inspect: return (0,0,(-0.13+0.09*sin(4 * .pi*t))*ease,1-0.035*ease)
         case .startle: return (t*t*(3-2*t),0.23*4*t*(1-t),0.18*wave,1-0.07*sin(2 * .pi*t))
         case .joy: return (0,0.29*4*t*(1-t),0.1*sin(2 * .pi*t),1-0.06*sin(2 * .pi*t))

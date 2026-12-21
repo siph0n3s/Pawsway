@@ -8,7 +8,7 @@ using Forms = System.Windows.Forms;
 sealed partial class Pawsway
 {
     // Same order as Reaction in Sources/Behavior.swift.
-    enum Reaction { Inspect, Startle, Joy, Sulk, Peek, Stretch }
+    enum Reaction { Inspect, Startle, Joy, Sulk, Peek, Stretch, Glide, Leap, Cover, Drop }
     struct Pose {
         public float Duration, X, Y, Angle, Scale;
     }
@@ -95,6 +95,7 @@ sealed partial class Pawsway
 
     void ResetPlan()
     {
+        CancelTrip();
         reaction = null;
         edgeTrip = manual = settling = released = following = false;
         destination = null;
@@ -106,7 +107,7 @@ sealed partial class Pawsway
     {
         ResetPlan();
         reaction = kind;
-        recoilStart = Left;
+        recoilStart = px;
         mode = kind == Reaction.Inspect || kind == Reaction.Sulk ? Mode.Sit : Mode.Idle;
         remaining = poses[(int)kind,0].Duration;
     }
@@ -123,9 +124,9 @@ sealed partial class Pawsway
         double t = 1-remaining/poses[(int)kind,0].Duration;
         Pose pose = poses[(int)kind,Math.Min(FramesPerClip-1,(int)(t*FramesPerClip))];
         if (kind == Reaction.Startle)
-            Left = Math.Min(right,Math.Max(area.Left,recoilStart+facing.ScaleX*Width*.85*pose.X));
-        lift = Math.Min(Math.Max(0,Top-area.Top),Height*pose.Y);
-        Top -= lift;
+            px = Math.Min(right,Math.Max(area.Left,recoilStart+facing.ScaleX*Span*.85*pose.X));
+        lift = Math.Min(Math.Max(0,py-area.Top),Span*pose.Y);
+        py -= lift;
         stretch.ScaleX = 1/Math.Sqrt(pose.Scale);
         stretch.ScaleY = pose.Scale;
         sway.Angle = -pose.Angle*facing.ScaleX*180/Math.PI;
@@ -161,13 +162,13 @@ sealed partial class Pawsway
             socialDelay = 38-.31*bond;
             boredom = Math.Max(0,boredom-12);
             destination = cursor;
-            remaining = Math.Max(8,mouse.Length/(speed*Slow)+2);
+            remaining = Math.Max(8,mouse.Length/(TravelSpeed*Slow)+2);
         } else {
             int i = visits++ % Regions.Length;
             edgeTrip = i%3 == 2;
             destination = new Point(area.Left+(right-area.Left)*Regions[i],
                                     area.Top+(bottom-area.Top)*((i%2 == 0 ? .72 : .28)-.16*Math.Sin(visits*2.4)));
-            remaining = new Vector(right-area.Left,bottom-area.Top).Length/(speed*Slow)+2;
+            remaining = new Vector(right-area.Left,bottom-area.Top).Length/(TravelSpeed*Slow)+2;
         }
     }
 
@@ -176,7 +177,7 @@ sealed partial class Pawsway
     {
         nextClockCheck = double.MaxValue;
         Width = Height = 120;
-        Left = Top = 300;
+        px = py = 300;
         speed = 125;
         var area = new Rect(0,0,1000,700);
         var cursor = new Point(620,360);

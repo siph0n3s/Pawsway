@@ -53,15 +53,16 @@ let clipFiles = ["Idle","Run","Sleep","Sit","Dance","Drink","Grabbed","Carry","E
 let sheetColumns = 12
 let tileSize = 144
 
-private func writeSheet(_ mode:Motion.Mode, palette:Palette, url:URL) throws {
-    let count = palette.isFemme ? animationFrameCount : legacyCounts[mode] ?? animationFrameCount
+private func writeSheet(_ mode:Motion.Mode, palette:Palette, url:URL, dangling:Bool = false) throws {
+    let count = palette.isFemme || dangling ? animationFrameCount : legacyCounts[mode] ?? animationFrameCount
     let rows = (count+sheetColumns-1)/sheetColumns
     let tile = tileSize
     try autoreleasepool {
         let c = CGContext(data:nil,width:tile*sheetColumns,height:tile*rows,bitsPerComponent:8,bytesPerRow:0,
             space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
         for i in 0..<count {
-            let m = sampleMotion(mode,frame:i,count:count)
+            var m = sampleMotion(mode,frame:i,count:count)
+            m.dangling = dangling
             c.saveGState()
             c.translateBy(x:CGFloat(i%sheetColumns*tile),y:CGFloat((rows-1-i/sheetColumns)*tile))
             c.clip(to:CGRect(x:0,y:0,width:tile,height:tile))
@@ -79,6 +80,7 @@ func exportFrames() throws {
     for (index,palette) in Palette.all.enumerated() {
         let folder = URL(fileURLWithPath:"Windows/Skins").appendingPathComponent(skinFolders[index])
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        try writeSheet(.sit,palette:palette,url:folder.appendingPathComponent("Dangle.png"),dangling:true)
         for (i,mode) in animationClips.enumerated() where palette.isFemme || legacyCounts[mode] != nil {
             try writeSheet(mode,palette:palette,url:folder.appendingPathComponent(clipFiles[i]+".png"))
         }

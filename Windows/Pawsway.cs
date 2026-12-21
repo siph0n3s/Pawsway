@@ -11,9 +11,11 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
+
 sealed partial class Pawsway : Window
 {
-    enum Mode { Idle, Run, Sleep, Sit, Dance, Drink, Grabbed, Carry, ExtraA, ExtraB, Angry }
+    enum Mode { Idle, Run, Sleep, Sit, Dance, Drink, Grabbed, Carry, ExtraA, ExtraB, Angry, Dangle }
     const string Key = @"HKEY_CURRENT_USER\Software\Mintuuu";
     readonly Image pet = new Image();
     readonly ScaleTransform facing = new ScaleTransform();
@@ -127,16 +129,16 @@ sealed partial class Pawsway : Window
             case 4: mode = Mode.Dance; remaining = 4; break;
             case 5: mode = Mode.Drink; remaining = DrinkDuration; break;
             case 6:
-                Rect area = SystemParameters.WorkArea;
+                Rect area = WorkArea();
                 Point p = CursorPosition();
                 if (!area.Contains(p)) { mode = Mode.Sit; remaining = 2; break; }
-                origin = new Point(Left,Top);
+                origin = new Point(px,py);
                 bool rightward = p.X < area.Left+area.Width/2;
                 facing.ScaleX = rightward ? 1 : -1;
-                pickup = new Point(Math.Max(area.Left,Math.Min(area.Right-Width,p.X-Width*(rightward ? HandX : 1-HandX))),
-                                   Math.Max(area.Top,Math.Min(area.Bottom-Height,p.Y-Height*HandY)));
-                escapePoint = new Point(rightward ? area.Right-Width : area.Left,
-                    area.Top+area.Height*(p.Y < area.Top+area.Height/2 ? .6 : .4)-Height/2);
+                pickup = new Point(Math.Max(area.Left,Math.Min(area.Right-Span,p.X-Span*(rightward ? HandX : 1-HandX))),
+                                   Math.Max(area.Top,Math.Min(area.Bottom-Span,p.Y-Span*HandY)));
+                escapePoint = new Point(rightward ? area.Right-Span : area.Left,
+                    area.Top+area.Height*(p.Y < area.Top+area.Height/2 ? .6 : .4)-Span/2);
                 expectedCursor = p;
                 chaseTime = 0;
                 mode = Mode.Run;
@@ -162,23 +164,24 @@ sealed partial class Pawsway : Window
         if (Math.Abs(b.X-a.X)>1) facing.ScaleX = Math.Sign(b.X-a.X);
         double u = carry ? (chaseTime-.9)/1.5 : chaseTime/.9;
         double k = u*u*(3-2*u);
-        Left = a.X+(b.X-a.X)*k;
-        Rect area = SystemParameters.WorkArea;
-        Top = Math.Max(area.Top,Math.Min(area.Bottom-Height,a.Y+(b.Y-a.Y)*k-
-            (carry ? Height*.25*Math.Sin(2*Math.PI*u) : 0)));
+        px = a.X+(b.X-a.X)*k;
+        Rect area = WorkArea();
+        py = Math.Max(area.Top,Math.Min(area.Bottom-Span,a.Y+(b.Y-a.Y)*k-
+            (carry ? Span*.25*Math.Sin(2*Math.PI*u) : 0)));
         phase += dt*22;
         if (!carry) return;
         mode = Mode.Carry;
-        Point hand = new Point(Left+Width*(facing.ScaleX>0 ? HandX : 1-HandX),
-                               Top+Height*(HandY-.035*Math.Abs(Math.Sin(phase))));
+        Point hand = new Point(px+Span*(facing.ScaleX>0 ? HandX : 1-HandX),
+                               py+Span*(HandY-.035*Math.Abs(Math.Sin(phase))));
         expectedCursor = hand;
-        Point pixel = PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.Transform(hand);
+        Point pixel = hand;
         Forms.Cursor.Position = new System.Drawing.Point((int)Math.Round(pixel.X),(int)Math.Round(pixel.Y));
     }
 
     void ReleasePet()
     {
         if (mode != Mode.Grabbed) return;
+        dropped = true;
         released = true;
         mode = Mode.Sit;
         remaining = 3;
@@ -189,8 +192,7 @@ sealed partial class Pawsway : Window
     Point CursorPosition()
     {
         var pos = Forms.Cursor.Position;
-        return PresentationSource.FromVisual(this).CompositionTarget.TransformFromDevice
-            .Transform(new Point(pos.X,pos.Y));
+        return new Point(pos.X,pos.Y);
     }
 
     void StopClock()
@@ -204,7 +206,7 @@ sealed partial class Pawsway : Window
     void Schedule()
     {
         if (!active) return;
-        bool resting = !reaction.HasValue && !following && (mode == Mode.Idle || mode == Mode.Sleep || mode == Mode.Sit);
+        bool resting = (trip == Trip.None || trip == Trip.Ground) && !reaction.HasValue && !following && (mode == Mode.Idle || mode == Mode.Sleep || mode == Mode.Sit);
         if (!resting) {
             if (!synced) {
                 timer.Stop();
@@ -235,7 +237,7 @@ sealed partial class Pawsway : Window
         if (active) return;
         last = clock.Elapsed.TotalSeconds;
         previousCursor = null;
-        nextClockCheck = 0;
+        nextRead = nextClockCheck = 0;
         Show();
         active = true;
         Tick();
@@ -263,11 +265,13 @@ sealed partial class Pawsway : Window
                 for (int i=0; i<SkinNames.Length; i++) {
                     window.Preview(i,null).Dispose();
                     window.LoadSkin(i);
+                    window.DrawFrame((int)Mode.Dangle,FramesPerClip-1);
                     int clips = i == FemmeIndex ? ClipCount : LegacyCounts.Length;
                     for (int k=0; k<clips; k++)
                         window.DrawFrame(k,Frames(i,k)-1);
                 }
                 window.CheckBehavior();
+                window.CheckDesktop();
                 window.Close();
                 return 0;
             }
@@ -326,13 +330,15 @@ sealed partial class Pawsway : Window
             ReleasePet();
         };
         LostMouseCapture += delegate { ReleasePet(); };
-        Content = pet;
+        viewport.Children.Add(pet);
+        Content = viewport;
         if (check) return;
 
         object storedBond = Registry.GetValue(Key,"Bond",45000);
         if (storedBond is int) bond = Math.Min(100,Math.Max(0,(int)storedBond/1000.0));
         menu.Items.Add(skinMenu);
         menu.Items.Add(stateMenu);
+        DesktopMenu();
         menu.Opening += delegate { CancelChase(); ShowState(); RefreshSkins(); };
         skinMenu.DropDown.ImageScalingSize = new System.Drawing.Size(48,48);
         menu.Items.Add("Открыть папку Skins…",null,delegate {
@@ -372,9 +378,9 @@ sealed partial class Pawsway : Window
         };
         Closed += delegate { StopClock(); tray.Dispose(); menu.Dispose(); };
 
-        Rect area = SystemParameters.WorkArea;
-        Left = area.Left + (area.Width - Width)/2;
-        Top = area.Bottom - Height;
+        Rect area = WorkRect(Forms.Screen.PrimaryScreen);
+        px = area.Left + (area.Width - Width)/2;
+        py = area.Bottom - Height;
         active = true;
         timer.Tick += delegate { Tick(); };
         Tick();
@@ -422,7 +428,7 @@ sealed partial class Pawsway : Window
 
     static int Frames(int index,int clip)
     {
-        return index == FemmeIndex ? FramesPerClip : LegacyCounts[clip];
+        return index == FemmeIndex || clip == (int)Mode.Dangle ? FramesPerClip : LegacyCounts[clip];
     }
 
     static Stream OpenSheet(int index,int clip,string file)
@@ -571,9 +577,11 @@ sealed partial class Pawsway : Window
         var source = ReadSheet(index,0,file);
         BitmapSource[] pages = null;
         if (file != null && Directory.Exists(file)) {
-            pages = new BitmapSource[LegacyCounts.Length];
+            pages = new BitmapSource[(int)Mode.Dangle+1];
             pages[0] = source;
-            for (int i=1; i<pages.Length; i++) pages[i] = ReadSheet(index,i,file);
+            for (int i=1; i<LegacyCounts.Length; i++) pages[i] = ReadSheet(index,i,file);
+            if (File.Exists(Path.Combine(file,"Dangle.png")))
+                pages[(int)Mode.Dangle] = ReadSheet(index,(int)Mode.Dangle,file);
         }
         var image = new WriteableBitmap(side,side,96,96,PixelFormats.Pbgra32,null);
         var buffer = new byte[side*side*4];
@@ -648,6 +656,8 @@ sealed partial class Pawsway : Window
         }
     }
 
+    int lastX,lastY;
+    double lastScale;
     void Tick()
     {
         double now = clock.Elapsed.TotalSeconds;
@@ -655,9 +665,27 @@ sealed partial class Pawsway : Window
         double dt = Math.Min(.1, now-last);
         last = now;
         if (IsVisible) {
+            dpi = PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11;
+            if (support != IntPtr.Zero && nextRead-now > .05) nextRead = now;
+            if (useWindows && (now >= nextRead || dropped)) {
+                ScanDesktop();
+                nextRead = now+(support != IntPtr.Zero || mode == Mode.Grabbed ? .05 : 1);
+            }
             Advance(dt,CursorPosition());
+            int x = (int)Math.Round(px), y = (int)Math.Round(py);
+            if (x != lastX || y != lastY || dpi != lastScale) {
+                // No activation or changes to other windows' z-order.
+                int side = (int)Math.Round(Span);
+                if (SetWindowPos(handle,IntPtr.Zero,x,y,side,side,0x14)) {
+                    lastX = x; lastY = y; lastScale = dpi;
+                }
+            }
         }
         Schedule();
+        if (trip == Trip.Perch && (currentFile == null || (customPages != null && customPages[(int)Mode.Dangle] != null))) {
+            DrawFrame((int)Mode.Dangle,TripFrame);
+            return;
+        }
         int clip = (int)(mode == Mode.Angry ? Mode.Grabbed : mode);
         double progress;
         switch (mode) {
@@ -678,35 +706,38 @@ sealed partial class Pawsway : Window
 
     void Advance(double dt, Point cursor)
     {
-        Rect area = SystemParameters.WorkArea;
-        double bottom = Math.Max(area.Top,area.Bottom-Height);
-        double right = Math.Max(area.Left,area.Right-Width);
-        Left = Math.Max(area.Left,Math.Min(right,Left));
-        Top = Math.Max(area.Top,Math.Min(bottom,Top+lift));
+        Rect area = WorkArea();
+        double bottom = Math.Max(area.Top,area.Bottom-Span);
+        double right = Math.Max(area.Left,area.Right-Span);
+        if (trip == Trip.None) {
+            px = Math.Max(area.Left,Math.Min(right,px));
+            py = Math.Max(area.Top,Math.Min(bottom,py+lift));
+        }
         lift = 0;
-        Point center = new Point(Left+Width/2,Top+Height/2);
+        Point center = new Point(px+Span/2,py+Span/2);
         Vector mouse = cursor-center;
         bool moved = previousCursor.HasValue && (cursor-previousCursor.Value).Length > 2;
-        UpdateMind(dt,moved,mouse.Length < Width*1.6 && mode != Mode.Grabbed);
+        UpdateMind(dt,moved,mouse.Length < Span*1.6 && mode != Mode.Grabbed);
         if (mode == Mode.Grabbed) {
             heldTime += dt;
-            double x = Math.Max(area.Left,Math.Min(right,cursor.X-anchor.X));
-            double target = Math.Max(-13,Math.Min(13,(x-Left)/Math.Max(.001,dt)/42));
+            double x = Math.Max(area.Left,Math.Min(right,cursor.X-anchor.X*dpi));
+            double target = Math.Max(-13,Math.Min(13,(x-px)/Math.Max(.001,dt)/42));
             sway.Angle += (target-sway.Angle)*(1-Math.Exp(-14*dt));
-            Left = x;
-            Top = Math.Max(area.Top,Math.Min(bottom,cursor.Y-anchor.Y));
+            px = x;
+            py = Math.Max(area.Top,Math.Min(bottom,cursor.Y-anchor.Y*dpi));
             return;
         }
         if (expectedCursor.HasValue) { Chase(dt,cursor); return; }
+        if (AdvanceTrip(dt,area)) { previousCursor = cursor; return; }
         remaining -= dt;
         Point? previous = previousCursor;
         previousCursor = cursor;
         if ((!reaction.HasValue || reaction == Reaction.Inspect) && !manual && !released && !settling && scareDelay <= 0 && dt > 0 &&
             (mode == Mode.Idle || mode == Mode.Run || mode == Mode.Sit) &&
-            previous.HasValue && area.Contains(cursor) && mouse.Length < Width*1.15 &&
-            (previous.Value-center).Length-mouse.Length > Math.Max(7,dt*850)) {
+            previous.HasValue && area.Contains(cursor) && mouse.Length < Span*1.15 &&
+            (previous.Value-center).Length-mouse.Length > dpi*Math.Max(7,dt*850)) {
             facing.ScaleX = mouse.X > 0 ? -1 : 1;
-            double landing = Left+facing.ScaleX*Width*.5;
+            double landing = px+facing.ScaleX*Span*.5;
             if (landing < area.Left || landing > right) facing.ScaleX *= -1;
             scareDelay = 8;
             socialDelay = 12;
@@ -720,12 +751,12 @@ sealed partial class Pawsway : Window
         Point goal = destination.Value;
         if (following) {
             if (!area.Contains(cursor)) { Rest(); return; }
-            goal = new Point(cursor.X-Width/2,cursor.Y-Height/2);
+            goal = new Point(cursor.X-Span/2,cursor.Y-Span/2);
         }
-        Vector delta = new Vector(Math.Max(area.Left,Math.Min(right,goal.X))-Left,
-                                  Math.Max(area.Top,Math.Min(bottom,goal.Y))-Top);
+        Vector delta = new Vector(Math.Max(area.Left,Math.Min(right,goal.X))-px,
+                                  Math.Max(area.Top,Math.Min(bottom,goal.Y))-py);
         double distance = delta.Length;
-        double stop = following ? Width*.85 : 0;
+        double stop = following ? Span*.85 : 0;
         if (distance <= stop + (following && mode == Mode.Sit ? 20 : .5)) {
             if (following) {
                 mode = Mode.Sit;
@@ -734,16 +765,16 @@ sealed partial class Pawsway : Window
                     React(Reaction.Inspect);
                 }
             } else if (edgeTrip) {
-                facing.ScaleX = Left < area.Left+area.Width/2 ? 1 : -1;
+                facing.ScaleX = px < area.Left+area.Width/2 ? 1 : -1;
                 React(Reaction.Peek);
             } else Rest();
             return;
         }
         mode = Mode.Run;
         if (Math.Abs(delta.X)>2) facing.ScaleX = Math.Sign(delta.X);
-        double step = Math.Min(distance-stop,speed*dt*(manual ? 1 : Slow)*(following ? 1.25 : 1));
-        Left = Math.Max(area.Left,Math.Min(right,Left+delta.X/distance*step));
-        Top = Math.Max(area.Top,Math.Min(bottom,Top+delta.Y/distance*step));
-        phase += step/Width*12;
+        double step = Math.Min(distance-stop,TravelSpeed*dt*(manual ? 1 : Slow)*(following ? 1.25 : 1));
+        px = Math.Max(area.Left,Math.Min(right,px+delta.X/distance*step));
+        py = Math.Max(area.Top,Math.Min(bottom,py+delta.Y/distance*step));
+        phase += step/Span*12;
     }
 }

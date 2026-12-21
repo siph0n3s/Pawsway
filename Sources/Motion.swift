@@ -7,12 +7,26 @@ struct Motion {
     static let shotDuration = 4.8
     private var drinkDuration: Double { femme ? Self.shotDuration : 8 }
     var mind = Temperament()
+    var outing = Excursion()
+    var dangling = false
+    var desktop: Desktop?
+    private var justDropped = false
+    mutating func visitWindows() {
+        guard mode != .grabbed else { return }
+        cancelChase()
+        resetPlan()
+        intro = false
+        outing.requested = true
+    }
     var reaction: Reaction?
     private var manual = false, edgeTrip = false, settling = false, released = false
     private var recoilStart = 0.0
     private var rests = 0
 
     private mutating func resetPlan() {
+        outing.cancel()
+        dangling = false
+        justDropped = false
         reaction = nil
         edgeTrip = false
         manual = false
@@ -46,6 +60,7 @@ struct Motion {
         remaining = 1.2
     }
     var preferredRate: Int {
+        if outing.active { return outing.rate }
         if reaction != nil { return 60 }
         switch mode {
         case .grabbed: return 120
@@ -125,6 +140,7 @@ struct Motion {
     mutating func release() {
         guard mode == .grabbed else { return }
         tilt = 0
+        justDropped = true
         released = true
         mode = .sit
         actionTime = 0
@@ -176,8 +192,10 @@ struct Motion {
     mutating func advance(_ dt: Double, bounds: CGRect, size: Double, cursor: CGPoint) {
         let left = bounds.minX, right = max(left,bounds.maxX-size)
         let bottom = bounds.minY, top = max(bottom,bounds.maxY-size)
-        x = min(right,max(left,x))
-        y = min(top,max(bottom,y))
+        if !outing.active {
+            x = min(right,max(left,x))
+            y = min(top,max(bottom,y))
+        }
         time += dt
         actionTime += dt
         let dxMouse = cursor.x-x-size/2, dyMouse = cursor.y-y-size/2
@@ -212,6 +230,34 @@ struct Motion {
             x = nextX
             y = min(top,max(bottom,cursor.y-anchor.y))
             return
+        }
+        if let desktop {
+            var point = CGPoint(x:x,y:-y-size)
+            let available = !manual && !released && !settling && reaction == nil && !following &&
+                !mind.tired && (mode == .run || mode == .idle || mode == .sit)
+            let wasActive = outing.active
+            let result = outing.update(dt,world:desktop,area:Desktop.flip(bounds),size:size,
+                position:&point,direction:&direction,canStart:available,dropped:justDropped,speed:speed)
+            justDropped = false
+            if let result {
+                if !wasActive {
+                    released = false
+                    destination = nil
+                    following = false
+                    reaction = nil
+                    manual = false
+                    mind.boredom = max(0,mind.boredom-20)
+                }
+                mode = result
+                dangling = outing.step == .perch
+                if dangling { time = Double(outing.frame)*2 * .pi/(3*Double(animationFrameCount)) }
+                if mode == .run { phase += dt*12 }
+                x = point.x
+                y = -point.y-size
+                previousCursor = cursor
+                remaining = 1
+                return
+            }
         }
         remaining -= dt
         let previous = previousCursor
