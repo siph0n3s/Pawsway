@@ -1,11 +1,16 @@
 Pawsway for Windows 11
 
-Extract all files to a writable folder. Keep Skins beside Start.cmd. Double-click Start.cmd to build with
+Extract all files to a writable folder. Keep Skins, Behavior.cs,
+Pawsway.cs and Reactions.bin beside Start.cmd. Double-click Start.cmd to build with
 the .NET Framework 4.8 compiler, check all five characters and start the app.
 For later launches, open Pawsway.exe. Movement stays on the primary monitor.
 
 Right-click the tray icon or press Alt + Shift + 3. Open Персонаж (Character)
 and click a thumbnail to switch. The selection persists across launches.
+
+Open Состояние (State) to see energy, mood, curiosity, boredom and attachment.
+The pet manages its own rest and play. It gets tired sooner from 10 PM to
+7 AM local time. It remembers attachment between launches. Hiding pauses it.
 
 Choose Открыть папку Skins… to create and open Skins beside Pawsway.exe.
 The built-in folders are Mint, Peach, Lilac, Frost and FemmeSoule.

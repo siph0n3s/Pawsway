@@ -1,14 +1,14 @@
 import AppKit
 
 func runChecks() {
+    checkBehavior()
     var m = Motion()
     let bounds = CGRect(x:-800,y:40,width:800,height:600)
     m.x = -600
     m.y = 100
     let cursor = CGPoint(x:-250,y:400)
     func tick() { m.advance(1/60,bounds:bounds,size:120,cursor:cursor) }
-    m.destination = cursor
-    m.following = true
+    m.perform(9,cursor:cursor,bounds:bounds,size:120)
     m.remaining = 6
     for _ in 0..<200 { tick() }
     precondition(m.mode == .sit && abs(hypot(m.x+310,m.y-340)-102)<0.01)
@@ -159,4 +159,96 @@ func runChecks() {
     let png = NSBitmapImageRep(cgImage:c.makeImage()!).representation(using:.png,properties:[:])!
     try! png.write(to:URL(fileURLWithPath:".build/preview.png"))
     print("Motion checks passed. Rendered .build/preview.png")
+}
+
+private func checkBehavior() {
+    let area = CGRect(x:0,y:0,width:1000,height:700)
+    let mouse = CGPoint(x:620,y:340)
+    func advance(_ m:inout Motion,_ frames:Int,_ point:CGPoint) {
+        for _ in 0..<frames { m.advance(1/60,bounds:area,size:120,cursor:point) }
+    }
+    var pet = Motion()
+    pet.x = 300
+    pet.y = 280
+    advance(&pet,150,mouse)
+    precondition(pet.reaction == .inspect && pet.direction > 0 && !pet.chasing)
+    let clock = pet.mind
+    precondition(clock.curiosity < 50 && clock.bond > 45)
+    pet.perform(8,cursor:mouse,bounds:area,size:120)
+    advance(&pet,1,CGPoint(x:pet.x+60,y:pet.y+60))
+    precondition(pet.reaction == nil && pet.mode == .sit)
+
+    var startled = Motion()
+    startled.x = 300
+    startled.y = 280
+    advance(&startled,1,mouse)
+    advance(&startled,1,CGPoint(x:405,y:340))
+    precondition(startled.reaction == .startle && startled.direction < 0)
+    advance(&startled,40,mouse)
+    precondition(startled.x < 210 && startled.mind.scareDelay > 0)
+    advance(&startled,1,CGPoint(x:295,y:340))
+    precondition(startled.reaction == nil)
+
+    var happy = Motion()
+    happy.grab(at:.zero)
+    happy.release()
+    advance(&happy,185,mouse)
+    precondition(happy.reaction == .joy && happy.reactionPose.y > 0)
+    advance(&happy,45,mouse)
+    precondition(happy.mode == .dance)
+    for _ in 0..<2 { happy.grab(at:.zero); happy.release() }
+    advance(&happy,185,mouse)
+    precondition(happy.reaction == .sulk && happy.direction < 0)
+    advance(&happy,750,mouse)
+    precondition(happy.mind.grabs == 0 && happy.reaction != .sulk)
+
+    var tired = Motion()
+    tired.mind.energy = 20
+    tired.remaining = 0
+    advance(&tired,1,mouse)
+    precondition(tired.mode == .sit && tired.mind.slow < 0.75)
+    advance(&tired,186,mouse)
+    precondition(tired.mode == .sleep && tired.preferredRate == 12)
+    advance(&tired,720,mouse)
+    precondition(tired.reaction == .stretch && tired.mind.energy > 55)
+    var day = Temperament(), night = Temperament()
+    night.night = true
+    for _ in 0..<600 {
+        day.update(0.1,mode:.run,moved:false,near:false)
+        night.update(0.1,mode:.run,moved:false,near:false)
+    }
+    precondition(night.tired && !day.tired && night.energy < day.energy)
+    var bored = Motion()
+    bored.mind.boredom = 80
+    bored.rest()
+    precondition(bored.mode == .dance && bored.mind.boredom < 10)
+    var attached = Temperament()
+    attached.bond = 95
+    precondition(attached.interested && !Temperament().interested)
+    var explorer = Motion()
+    var seen = Set<Int>()
+    for _ in 0..<36000 {
+        explorer.advance(0.05,bounds:area,size:120,cursor:mouse)
+        if let r = explorer.reaction { seen.insert(r.rawValue) }
+        let state = explorer.mind
+        for value in [state.bond,state.energy,state.curiosity,state.mood,state.boredom] {
+            precondition((0...100).contains(value))
+        }
+        precondition(!explorer.chasing && (0...880).contains(explorer.x) && (0...580).contains(explorer.y))
+    }
+    precondition(explorer.mind.visits >= 6 && seen.contains(Reaction.peek.rawValue) && seen.contains(Reaction.stretch.rawValue))
+    let data = try! Data(contentsOf:URL(fileURLWithPath:"Windows/Reactions.bin"))
+    var offset = 0
+    for kind in Reaction.allCases {
+        for i in 0..<animationFrameCount {
+            let pose = kind.pose(i)
+            for value in [kind.duration,pose.x,pose.y,pose.angle,pose.scale] {
+                let bits = data.withUnsafeBytes { $0.load(fromByteOffset:offset,as:UInt32.self) }
+                precondition(bits == Float(value).bitPattern.littleEndian)
+                offset += 4
+            }
+        }
+    }
+    precondition(data.count == offset)
+    print("Behavior checks passed, including 30 simulated minutes and all Windows reaction samples.")
 }

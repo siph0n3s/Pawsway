@@ -75,6 +75,7 @@ private func writeSheet(_ mode:Motion.Mode, palette:Palette, url:URL) throws {
 }
 
 func exportFrames() throws {
+    try exportReactions()
     for (index,palette) in Palette.all.enumerated() {
         let folder = URL(fileURLWithPath:"Windows/Skins").appendingPathComponent(skinFolders[index])
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
@@ -82,4 +83,19 @@ func exportFrames() throws {
             try writeSheet(mode,palette:palette,url:folder.appendingPathComponent(clipFiles[i]+".png"))
         }
     }
+}
+
+// Windows uses the very same 144 samples as the live Mac renderer.
+func exportReactions() throws {
+    var data = Data()
+    for reaction in Reaction.allCases {
+        for frame in 0..<animationFrameCount {
+            let pose = reaction.pose(frame)
+            for value in [reaction.duration,pose.x,pose.y,pose.angle,pose.scale] {
+                var bits = Float(value).bitPattern.littleEndian
+                withUnsafeBytes(of:&bits) { data.append(contentsOf:$0) }
+            }
+        }
+    }
+    try data.write(to:URL(fileURLWithPath:"Windows/Reactions.bin"),options:.atomic)
 }

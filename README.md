@@ -25,6 +25,18 @@ Download and extract the repository, open the [Windows](Windows) folder and doub
 
 Right-click the tray icon or press **Alt + Shift + 3** to open settings. Pawsway uses the primary monitor on Windows. See the [Windows guide](Windows/README.txt) for updates and troubleshooting.
 
+## How your companion behaves
+
+Open **Состояние** (State) in settings for a snapshot of energy, mood, curiosity, boredom and attachment. You can leave all five alone. Pawsway takes breaks and recovers on its own.
+
+- Leave the pointer still and a curious pet may come over, sit at a small distance and tilt its head. A fast approach can make it jump back. Only the explicit chase shortcut moves the pointer.
+- A cheerful pet can hop and dance after a gentle drag. Three quick grabs make it turn away for a few seconds. Its mood settles on its own.
+- Between visits, the pet explores different regions, peeks around the edges and finds a dance or a drink when bored.
+- A tired pet slows down, sits, sleeps and stretches after waking. From 10 PM to 7 AM local time, it tires sooner and naps longer.
+- Spending time together builds attachment, making visits more frequent. Only attachment persists between launches. Pawsway saves it locally and does not record pointer history.
+
+Hiding the pet pauses its behavior. All skins share one personality.
+
 ## Choose a skin
 
 The menus are in Russian. On Mac, click a preview in settings. On Windows, open **Персонаж** (Character) and click a preview. The character changes immediately and Pawsway remembers your choice.
@@ -80,11 +92,11 @@ Hiding stops animation updates and keeps shortcuts available. Choose **Выйт�
 
 ## Development
 
-After building on macOS, run the checks from the repository root. Export only when refreshing the Windows artwork, as this overwrites the bundled sheets.
+After building on macOS, run the checks from the repository root. Export after changing artwork or reaction curves. This overwrites the bundled sheets and Reactions.bin. The tests compare every exported reaction sample against the live renderer.
 
 ```sh
-.build/Pawsway --test
 .build/Pawsway --export
+.build/Pawsway --test
 ./package-windows.sh
 ```
 

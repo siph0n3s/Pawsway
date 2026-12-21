@@ -6,24 +6,47 @@ struct Motion {
     private var femme = false
     static let shotDuration = 4.8
     private var drinkDuration: Double { femme ? Self.shotDuration : 8 }
+    var mind = Temperament()
+    var reaction: Reaction?
+    private var manual = false, edgeTrip = false, settling = false, released = false
+    private var recoilStart = 0.0
     private var rests = 0
+
+    private mutating func resetPlan() {
+        reaction = nil
+        edgeTrip = false
+        manual = false
+        settling = false
+        released = false
+        following = false
+        destination = nil
+        actionTime = 0
+    }
+
+    private mutating func react(_ kind:Reaction) {
+        resetPlan()
+        reaction = kind
+        recoilStart = x
+        mode = kind == .inspect || kind == .sulk ? .sit : .idle
+        remaining = kind.duration
+    }
+
     private var nextExtra = Mode.extraA
 
     mutating func selectCharacter(femme enabled: Bool) {
         guard enabled != femme else { return }
         cancelChase()
         release()
+        resetPlan()
         femme = enabled
         rests = 0
-        nextExtra = Bool.random() ? .extraA : .extraB
-        destination = nil
-        following = false
+        nextExtra = .extraA
         intro = false
         mode = .idle
         remaining = 1.2
-        actionTime = 0
     }
     var preferredRate: Int {
+        if reaction != nil { return 60 }
         switch mode {
         case .grabbed: return 120
         case .sleep: return 12
@@ -39,7 +62,6 @@ struct Motion {
     var destination: CGPoint?
     var following = false
     var previousCursor: CGPoint?
-    var recentMovement = 0.0
 
     private var handX: Double { femme ? 0.70 : 0.73 }
     private var handY: Double { femme ? 0.525 : 0.36 }
@@ -62,10 +84,9 @@ struct Motion {
     mutating func perform(_ id: UInt32, cursor: CGPoint, bounds: CGRect, size: Double) {
         guard mode != .grabbed else { return }
         cancelChase()
+        resetPlan()
+        manual = true
         intro = false
-        destination = nil
-        following = false
-        actionTime = 0
         switch id {
         case 4: mode = .dance; remaining = 4
         case 5: mode = .drink; remaining = drinkDuration
@@ -93,19 +114,18 @@ struct Motion {
 
     mutating func grab(at point: CGPoint) {
         cancelChase()
+        resetPlan()
+        mind.contact()
         anchor = point
-        destination = nil
-        following = false
         intro = false
         previousCursor = nil
-        recentMovement = 0
-        actionTime = 0
         mode = .grabbed
     }
 
     mutating func release() {
         guard mode == .grabbed else { return }
         tilt = 0
+        released = true
         mode = .sit
         actionTime = 0
         remaining = 3
@@ -115,34 +135,41 @@ struct Motion {
 
     mutating func introduceWinter() {
         cancelChase()
-        destination = nil
-        following = false
+        resetPlan()
+        manual = true
         intro = true
         mode = .dance
         remaining = 4
-        actionTime = 0
     }
 
     mutating func rest() {
-        destination = nil
-        following = false
-        actionTime = 0
+        resetPlan()
+        if mind.tired {
+            settling = true
+            mode = .sit
+            remaining = 3
+            return
+        }
         if femme {
             if rests == 0 {
                 mode = nextExtra
                 nextExtra = nextExtra == .extraA ? .extraB : .extraA
                 remaining = 3
-                rests = Int.random(in:1...3)
+                rests = 2
                 return
             }
             rests -= 1
         }
-        switch Int.random(in: 0..<12) {
-        case 8...9: mode = .dance; remaining = 4
-        case 10...11: mode = .drink; remaining = drinkDuration
-        case 0: mode = .sleep; remaining = .random(in: 8...15)
-        case 1...6: mode = .sit; remaining = .random(in: 4...10)
-        default: mode = .idle; remaining = .random(in: 2...5)
+        if mind.boredom >= 55 {
+            mind.boredom = 5
+            mode = mind.mood > 72 && mind.energy > 50 ? .dance : .drink
+            remaining = mode == .dance ? 4 : drinkDuration
+        } else if mind.visits % 4 == 2 && mind.energy < 65 && mind.boredom > 28 {
+            mode = .drink
+            remaining = drinkDuration
+        } else {
+            mode = mind.energy < 60 || mind.visits % 2 == 0 ? .sit : .idle
+            remaining = 3+(100-mind.energy)*0.045
         }
     }
 
@@ -153,6 +180,10 @@ struct Motion {
         y = min(top,max(bottom,y))
         time += dt
         actionTime += dt
+        let dxMouse = cursor.x-x-size/2, dyMouse = cursor.y-y-size/2
+        let distanceNow = hypot(dxMouse,dyMouse)
+        let moved = previousCursor.map { hypot(cursor.x-$0.x,cursor.y-$0.y) > 2 } ?? false
+        mind.update(dt,mode:mode,moved:moved,near:distanceNow < 1.6*size && mode != .grabbed)
         if let expected = expectedCursor {
             guard actionTime < 2.4, hypot(cursor.x-expected.x,cursor.y-expected.y) <= 2 else {
                 cancelChase()
@@ -183,11 +214,30 @@ struct Motion {
             return
         }
         remaining -= dt
-        recentMovement -= dt
-        if let last = previousCursor, hypot(cursor.x-last.x,cursor.y-last.y) > 2 {
-            recentMovement = 3
-        }
+        let previous = previousCursor
         previousCursor = cursor
+        if reaction == nil || reaction == .inspect, !manual && !released && !settling && mind.scareDelay <= 0 && dt > 0,
+           mode == .idle || mode == .run || mode == .sit,
+           let previous, bounds.contains(cursor), distanceNow < size*1.15,
+           hypot(previous.x-x-size/2,previous.y-y-size/2)-distanceNow > max(7,dt*850) {
+            direction = dxMouse > 0 ? -1 : 1
+            if x+direction*size*0.5 < left || x+direction*size*0.5 > right { direction *= -1 }
+            mind.scareDelay = 8
+            mind.socialDelay = 12
+            mind.mood = max(0,mind.mood-7)
+            react(.startle)
+            return
+        }
+        if let kind = reaction {
+            if kind == .startle {
+                x = min(right,max(left,recoilStart+direction*size*0.85*reactionPose.x))
+            }
+            if remaining > 0 { return }
+            resetPlan()
+            if kind == .joy { mode = .dance; remaining = 4 }
+            else { mode = .idle; remaining = 1.5 }
+            return
+        }
         if remaining <= 0 {
             if intro {
                 intro = false
@@ -196,10 +246,38 @@ struct Motion {
                 actionTime = 0
                 return
             }
-            if destination != nil { rest(); return }
-            following = recentMovement > 0 && bounds.contains(cursor) && Int.random(in:0..<3) == 0
-            destination = CGPoint(x:Double.random(in:left...right),y:Double.random(in:bottom...top))
-            remaining = following ? .random(in:4...8) : .random(in:6...12)
+            manual = false
+            if released {
+                released = false
+                if mind.grabs >= 3 {
+                    direction = dxMouse >= 0 ? -1 : 1
+                    react(.sulk)
+                    return
+                }
+                if mind.grabs == 1 && mind.mood > 65 && !mind.tired {
+                    react(.joy)
+                    return
+                }
+            }
+            if mode == .sleep { react(.stretch); return }
+            if settling {
+                resetPlan()
+                mode = .sleep
+                remaining = mind.night ? 16 : 12
+                return
+            }
+            if destination != nil || mind.tired { rest(); return }
+            following = bounds.contains(cursor) && mind.interested
+            if following {
+                mind.approach()
+                destination = cursor
+                remaining = max(8,distanceNow/(speed*mind.slow)+2)
+            } else {
+                let (u,v,edge) = mind.explore()
+                edgeTrip = edge
+                destination = CGPoint(x:left+(right-left)*u,y:bottom+(top-bottom)*v)
+                remaining = hypot(right-left,top-bottom)/(speed*mind.slow)+2
+            }
         }
         guard var goal = destination else { return }
         if following {
@@ -210,14 +288,23 @@ struct Motion {
         let distance = hypot(dx,dy)
         let stop = following ? size*0.85 : 0
         if distance <= stop + (following && mode == .sit ? 20 : 0.5) {
-            if following { mode = .sit } else { rest() }
+            if following {
+                mode = .sit
+                if !manual && mind.still > 1 {
+                    direction = dxMouse >= 0 ? 1 : -1
+                    react(.inspect)
+                }
+            } else if edgeTrip {
+                direction = x < bounds.midX ? 1 : -1
+                react(.peek)
+            } else { rest() }
             return
         }
         mode = .run
         if abs(dx) > 2 { direction = dx > 0 ? 1 : -1 }
-        let step = min(distance-stop,speed*dt*(following ? 1.25 : 1))
-        x += dx/distance*step
-        y += dy/distance*step
+        let step = min(distance-stop,speed*dt*(manual ? 1 : mind.slow)*(following ? 1.25 : 1))
+        x = min(right,max(left,x+dx/distance*step))
+        y = min(top,max(bottom,y+dy/distance*step))
         phase += step/size*12
     }
 }

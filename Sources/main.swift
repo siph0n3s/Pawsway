@@ -5,6 +5,14 @@ final class PetView: NSView {
     var palette = Palette.all[0]
     var sheet: SkinSheet?
     private func render(_ c: CGContext) {
+        let pose = motion.reactionPose
+        c.saveGState()
+        defer { c.restoreGState() }
+        let shift = motion.reaction == .peek ? pose.x*120*motion.direction : 0
+        c.translateBy(x:60+shift,y:10)
+        c.rotate(by:pose.angle*motion.direction)
+        c.scaleBy(x:1/sqrt(pose.scale),y:pose.scale)
+        c.translateBy(x:-60,y:-10)
         if let sheet { sheet.draw(motion,in:c) }
         else { drawCharacter(motion,palette,in:c) }
     }
@@ -59,8 +67,17 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var screenClock: AnyObject?
     private var frameRate = 0
     let keys = HotKeys()
+    private var nextClockCheck = 0.0
+    private var stateMenu = NSMenu()
+
+    func applicationWillTerminate(_ notification:Notification) {
+        defaults.set(pet.motion.mind.bond,forKey:"bond")
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if let bond = defaults.object(forKey:"bond") as? Double {
+            pet.motion.mind.bond = min(100,max(0,bond))
+        }
         panel.level = .floating
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -131,6 +148,8 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func start() {
         guard frameRate == 0 else { return }
         last = ProcessInfo.processInfo.systemUptime
+        pet.motion.previousCursor = nil
+        nextClockCheck = 0
         panel.orderFrontRegardless()
         tick()
     }
@@ -191,6 +210,8 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         _ = item("Открыть папку Skins…",#selector(openSkins),in:menu)
         menu.addItem(.separator())
+        stateMenu = NSMenu()
+        item("Состояние",nil,in:menu).submenu = stateMenu
         pet.motion.selectCharacter(femme:pet.palette.isFemme)
         size = [84.0,120,168][choice("size","Размер",["Маленький","Средний","Большой"],1)]
         pet.motion.speed = [70.0,140,240][choice("speed","Скорость",["Медленно","Обычно","Быстро"],1)]
@@ -204,6 +225,12 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     // Rebuild only the preview rows when the menu opens. Retain no inactive sheets.
     func menuNeedsUpdate(_ menu: NSMenu) {
+        let mind = pet.motion.mind
+        stateMenu.removeAllItems()
+        for (label,value) in [("Энергия",mind.energy),("Настроение",mind.mood),("Любопытство",mind.curiosity),
+                              ("Скука",mind.boredom),("Привязанность",mind.bond)] {
+            stateMenu.addItem(withTitle:"\(label)    \(Int(value.rounded()))%",action:nil,keyEquivalent:"")
+        }
         while let first = menu.items.first, !first.isSeparatorItem { menu.removeItem(at:0) }
         var row = 0
         func card(_ title:String, _ palette:Palette?, _ sheet:SkinSheet?, _ url:URL? = nil) {
@@ -282,6 +309,13 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if pet.motion.chasing && (NSEvent.pressedMouseButtons != 0 || CGEventSource.keyState(.combinedSessionState,key:53) || elapsed > 0.2) {
             pet.motion.cancelChase()
         }
+        if now >= nextClockCheck {
+            let hour = Calendar.current.component(.hour,from:Date())
+            pet.motion.mind.night = hour < 7 || hour >= 22
+            defaults.set(pet.motion.mind.bond,forKey:"bond")
+            nextClockCheck = now+60
+        }
+        if elapsed > 0.2 { pet.motion.previousCursor = nil }
         pet.motion.advance(dt,bounds:screen.visibleFrame,size:size,cursor:NSEvent.mouseLocation)
         if let target = pet.motion.cursorTarget, let main = NSScreen.screens.first {
             let point = CGPoint(x:target.x,y:main.frame.maxY-target.y)
@@ -290,7 +324,8 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if pet.motion.mode == .grabbed && NSEvent.pressedMouseButtons & 1 == 0 {
             pet.motion.release()
         }
-        let origin = CGPoint(x:pet.motion.x,y:pet.motion.y)
+        let lifted = pet.motion.y+size*pet.motion.reactionPose.y
+        let origin = CGPoint(x:pet.motion.x,y:min(screen.visibleFrame.maxY-size,lifted))
         let scale = panel.backingScaleFactor
         let snapped = CGPoint(x:(origin.x*scale).rounded()/scale,y:(origin.y*scale).rounded()/scale)
         if snapped != panel.frame.origin { panel.setFrameOrigin(snapped) }

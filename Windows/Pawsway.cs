@@ -11,7 +11,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
-sealed class Pawsway : Window
+sealed partial class Pawsway : Window
 {
     enum Mode { Idle, Run, Sleep, Sit, Dance, Drink, Grabbed, Carry, ExtraA, ExtraB, Angry }
     const string Key = @"HKEY_CURRENT_USER\Software\Mintuuu";
@@ -46,13 +46,12 @@ sealed class Pawsway : Window
     readonly Forms.NotifyIcon tray = new Forms.NotifyIcon();
     readonly DispatcherTimer timer = new DispatcherTimer();
     readonly Stopwatch clock = Stopwatch.StartNew();
-    readonly Random random = new Random();
     readonly double[] sizes = {84,120,168}, speeds = {70,140,240};
     readonly RotateTransform sway = new RotateTransform();
     Point anchor;
     double heldTime;
     Mode mode;
-    double speed, remaining = 1.2, phase, last, recentMovement;
+    double speed, remaining = 1.2, phase, last;
     Point? destination, previousCursor;
     bool following, intro;
     readonly Forms.ContextMenuStrip menu = new Forms.ContextMenuStrip();
@@ -121,8 +120,9 @@ sealed class Pawsway : Window
     {
         if (mode == Mode.Grabbed) return;
         CancelChase();
-        destination = null;
-        following = intro = false;
+        ResetPlan();
+        manual = true;
+        intro = false;
         switch (id) {
             case 4: mode = Mode.Dance; remaining = 4; break;
             case 5: mode = Mode.Drink; remaining = DrinkDuration; break;
@@ -179,6 +179,7 @@ sealed class Pawsway : Window
     void ReleasePet()
     {
         if (mode != Mode.Grabbed) return;
+        released = true;
         mode = Mode.Sit;
         remaining = 3;
         sway.Angle = 0;
@@ -203,7 +204,7 @@ sealed class Pawsway : Window
     void Schedule()
     {
         if (!active) return;
-        bool resting = !following && (mode == Mode.Idle || mode == Mode.Sleep || mode == Mode.Sit);
+        bool resting = !reaction.HasValue && !following && (mode == Mode.Idle || mode == Mode.Sleep || mode == Mode.Sit);
         if (!resting) {
             if (!synced) {
                 timer.Stop();
@@ -233,6 +234,8 @@ sealed class Pawsway : Window
     {
         if (active) return;
         last = clock.Elapsed.TotalSeconds;
+        previousCursor = null;
+        nextClockCheck = 0;
         Show();
         active = true;
         Tick();
@@ -264,6 +267,7 @@ sealed class Pawsway : Window
                     for (int k=0; k<clips; k++)
                         window.DrawFrame(k,Frames(i,k)-1);
                 }
+                window.CheckBehavior();
                 window.Close();
                 return 0;
             }
@@ -298,16 +302,21 @@ sealed class Pawsway : Window
         pet.RenderTransformOrigin = new Point(.5,.5);
         var transforms = new TransformGroup();
         transforms.Children.Add(facing);
+        transforms.Children.Add(stretch);
         transforms.Children.Add(sway);
+        transforms.Children.Add(shift);
         pet.RenderTransform = transforms;
         MouseLeftButtonDown += (sender,e) => {
             anchor = e.GetPosition(this);
             if (!CaptureMouse()) return;
             CancelChase();
+            ResetPlan();
+            lift = 0;
+            Contact();
             mode = Mode.Grabbed;
             destination = previousCursor = null;
             intro = following = false;
-            recentMovement = heldTime = 0;
+            heldTime = 0;
             last = clock.Elapsed.TotalSeconds;
             Schedule();
             e.Handled = true;
@@ -320,8 +329,11 @@ sealed class Pawsway : Window
         Content = pet;
         if (check) return;
 
+        object storedBond = Registry.GetValue(Key,"Bond",45000);
+        if (storedBond is int) bond = Math.Min(100,Math.Max(0,(int)storedBond/1000.0));
         menu.Items.Add(skinMenu);
-        menu.Opening += delegate { CancelChase(); RefreshSkins(); };
+        menu.Items.Add(stateMenu);
+        menu.Opening += delegate { CancelChase(); ShowState(); RefreshSkins(); };
         skinMenu.DropDown.ImageScalingSize = new System.Drawing.Size(48,48);
         menu.Items.Add("Открыть папку Skins…",null,delegate {
             try {
@@ -355,6 +367,7 @@ sealed class Pawsway : Window
         tray.ContextMenuStrip = menu;
         tray.Visible = true;
         Closing += delegate {
+            SaveBond();
             for (int i=1; i<=LastShortcut; i++) UnregisterHotKey(handle,i);
         };
         Closed += delegate { StopClock(); tray.Dispose(); menu.Dispose(); };
@@ -506,13 +519,15 @@ sealed class Pawsway : Window
         currentFile = file;
         ReleasePet();
         CancelChase();
+        ResetPlan();
         currentSkin = index;
         femme = index == FemmeIndex;
         untilExtra = 0;
-        nextExtra = random.Next(2) == 0 ? Mode.ExtraA : Mode.ExtraB;
+        nextExtra = Mode.ExtraA;
         destination = previousCursor = null;
         following = false;
         intro = !startup && index == 3;
+        manual = intro;
         mode = intro ? Mode.Dance : Mode.Idle;
         remaining = intro ? 4 : 1.2;
         last = clock.Elapsed.TotalSeconds;
@@ -603,30 +618,40 @@ sealed class Pawsway : Window
 
     void Rest()
     {
-        destination = null;
-        following = false;
+        ResetPlan();
+        if (Tired) {
+            settling = true;
+            mode = Mode.Sit;
+            remaining = 3;
+            return;
+        }
         if (femme) {
             if (untilExtra == 0) {
                 mode = nextExtra;
                 nextExtra = mode == Mode.ExtraA ? Mode.ExtraB : Mode.ExtraA;
-                untilExtra = random.Next(1,4);
+                untilExtra = 2;
                 remaining = 3;
                 return;
             }
             untilExtra--;
         }
-        int choice = random.Next(12);
-        if (choice >= 10) { mode = Mode.Drink; remaining = DrinkDuration; return; }
-        if (choice >= 8) { mode = Mode.Dance; remaining = 4; return; }
-        if (choice == 0) { mode = Mode.Sleep; remaining = 8 + random.NextDouble()*7; }
-        else if (choice <= 6) { mode = Mode.Sit; remaining = 4 + random.NextDouble()*6; }
-        else { mode = Mode.Idle; remaining = 2 + random.NextDouble()*3; }
+        if (boredom >= 55) {
+            boredom = 5;
+            mode = mood > 72 && energy > 50 ? Mode.Dance : Mode.Drink;
+            remaining = mode == Mode.Dance ? 4 : DrinkDuration;
+        } else if (visits%4 == 2 && energy < 65 && boredom > 28) {
+            mode = Mode.Drink;
+            remaining = DrinkDuration;
+        } else {
+            mode = energy < 60 || visits%2 == 0 ? Mode.Sit : Mode.Idle;
+            remaining = 3+(100-energy)*.045;
+        }
     }
 
     void Tick()
     {
         double now = clock.Elapsed.TotalSeconds;
-        if (now-last > .2) CancelChase();
+        if (now-last > .2) { CancelChase(); previousCursor = null; }
         double dt = Math.Min(.1, now-last);
         last = now;
         if (IsVisible) {
@@ -657,7 +682,12 @@ sealed class Pawsway : Window
         double bottom = Math.Max(area.Top,area.Bottom-Height);
         double right = Math.Max(area.Left,area.Right-Width);
         Left = Math.Max(area.Left,Math.Min(right,Left));
-        Top = Math.Max(area.Top,Math.Min(bottom,Top));
+        Top = Math.Max(area.Top,Math.Min(bottom,Top+lift));
+        lift = 0;
+        Point center = new Point(Left+Width/2,Top+Height/2);
+        Vector mouse = cursor-center;
+        bool moved = previousCursor.HasValue && (cursor-previousCursor.Value).Length > 2;
+        UpdateMind(dt,moved,mouse.Length < Width*1.6 && mode != Mode.Grabbed);
         if (mode == Mode.Grabbed) {
             heldTime += dt;
             double x = Math.Max(area.Left,Math.Min(right,cursor.X-anchor.X));
@@ -669,18 +699,23 @@ sealed class Pawsway : Window
         }
         if (expectedCursor.HasValue) { Chase(dt,cursor); return; }
         remaining -= dt;
-        recentMovement -= dt;
-        if (previousCursor.HasValue && (cursor-previousCursor.Value).Length > 2)
-            recentMovement = 3;
+        Point? previous = previousCursor;
         previousCursor = cursor;
-        if (remaining <= 0) {
-            if (intro) { intro = false; mode = Mode.Drink; remaining = DrinkDuration; return; }
-            if (destination.HasValue) { Rest(); return; }
-            following = recentMovement > 0 && area.Contains(cursor) && random.Next(3) == 0;
-            destination = new Point(area.Left+random.NextDouble()*(right-area.Left),
-                                    area.Top+random.NextDouble()*(bottom-area.Top));
-            remaining = following ? 4+random.NextDouble()*4 : 6+random.NextDouble()*6;
+        if ((!reaction.HasValue || reaction == Reaction.Inspect) && !manual && !released && !settling && scareDelay <= 0 && dt > 0 &&
+            (mode == Mode.Idle || mode == Mode.Run || mode == Mode.Sit) &&
+            previous.HasValue && area.Contains(cursor) && mouse.Length < Width*1.15 &&
+            (previous.Value-center).Length-mouse.Length > Math.Max(7,dt*850)) {
+            facing.ScaleX = mouse.X > 0 ? -1 : 1;
+            double landing = Left+facing.ScaleX*Width*.5;
+            if (landing < area.Left || landing > right) facing.ScaleX *= -1;
+            scareDelay = 8;
+            socialDelay = 12;
+            mood = Math.Max(0,mood-7);
+            React(Reaction.Startle);
+            return;
         }
+        if (reaction.HasValue) { AnimateReaction(area,right); return; }
+        if (remaining <= 0) Decide(area,right,bottom,cursor,mouse);
         if (!destination.HasValue) return;
         Point goal = destination.Value;
         if (following) {
@@ -692,15 +727,23 @@ sealed class Pawsway : Window
         double distance = delta.Length;
         double stop = following ? Width*.85 : 0;
         if (distance <= stop + (following && mode == Mode.Sit ? 20 : .5)) {
-            if (following) mode = Mode.Sit;
-            else Rest();
+            if (following) {
+                mode = Mode.Sit;
+                if (!manual && still > 1) {
+                    facing.ScaleX = mouse.X >= 0 ? 1 : -1;
+                    React(Reaction.Inspect);
+                }
+            } else if (edgeTrip) {
+                facing.ScaleX = Left < area.Left+area.Width/2 ? 1 : -1;
+                React(Reaction.Peek);
+            } else Rest();
             return;
         }
         mode = Mode.Run;
         if (Math.Abs(delta.X)>2) facing.ScaleX = Math.Sign(delta.X);
-        double step = Math.Min(distance-stop,speed*dt*(following ? 1.25 : 1));
-        Left += delta.X/distance*step;
-        Top += delta.Y/distance*step;
+        double step = Math.Min(distance-stop,speed*dt*(manual ? 1 : Slow)*(following ? 1.25 : 1));
+        Left = Math.Max(area.Left,Math.Min(right,Left+delta.X/distance*step));
+        Top = Math.Max(area.Top,Math.Min(bottom,Top+delta.Y/distance*step));
         phase += step/Width*12;
     }
 }
