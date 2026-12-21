@@ -4,7 +4,7 @@ A desktop companion for macOS and Windows 11. Pick a character, let it wander ac
 
 ![Pawsway character preview](preview.png)
 
-[Dragging](Grab.mp4) · [Winter dance](Winter.mp4) · [Cursor chase](Chase.mp4) · [Femme Soule](Femme-Soule.mp4)
+[Dragging](Grab.mp4) · [Winter dance](Winter.mp4) · [Cursor chase](Chase.mp4) · [Femme Soule](Femme-Soule.mp4) · [New movements](Femme-Motion.mp4)
 
 ## Get started
 
@@ -53,6 +53,12 @@ The menus are in Russian. On Mac, click a preview in settings. On Windows, open 
 
 The five built-in characters are Mint, Peach, Lilac, Frost and Femme Soule. Selecting Frost starts a four-second dance followed by a water break. Select Frost again to replay it.
 
+### Femme Soule movements
+
+[Watch the 38-second preview](Femme-Motion.mp4). Select Femme Soule with the shortcut modifier and F. Press the same modifier with 7 to watch her wake up and stretch, or 8 to see her sit down and stand up. Leave the pointer still to give her a chance to wave.
+
+Choose **Прогуляться по окнам сейчас** with two clear window tops to see the climb and jump. She bends her knees when she lands. The new poses use separate arm, leg, head and tail movements.
+
 ### Add a custom skin
 
 1. Choose **Открыть папку Skins…** (Open Skins folder). This creates a folder beside Pawsway.app or Pawsway.exe.
@@ -73,7 +79,7 @@ Each folder represents one character. Each transparent PNG contains a single act
 | Carry.png | 48 | 1728 × 576 |
 | Dangle.png (optional) | 144 | 1728 × 1728 |
 
-Mint, Peach, Lilac and Frost use this layout. The built-in [FemmeSoule](Windows/Skins/FemmeSoule) has a dedicated layout with 144 frames per file and two additional actions, `ExtraA.png` and `ExtraB.png`. Custom folders need the original eight actions. Without Dangle.png, they use Sit.png on window edges. Older 2592 × 4320 single-sheet PNGs still work directly inside Skins.
+Mint, Peach, Lilac and Frost use this layout. The built-in [FemmeSoule](Windows/Skins/FemmeSoule) has a dedicated layout with 19 sheets of 144 frames each, including Climb, Jump, Fall, Land, Stretch, Wave, SitDown and Rise. Custom folders need the original eight actions. Without Dangle.png, they use Sit.png on window edges. Older 2592 × 4320 single-sheet PNGs still work directly inside Skins.
 
 Windows embeds the five built-in folders when you run Start.cmd. Rebuild after editing built-in artwork. Custom skins load directly from disk.
 

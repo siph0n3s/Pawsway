@@ -15,15 +15,18 @@ final class PetView: NSView {
                              width:mask.width/s,height:mask.height/s))
             c.clip(using:.evenOdd)
         }
-        if motion.outing.rotation != 0 {
+        let articulated = palette.isFemme && motion.performance != nil
+        if motion.outing.rotation != 0 && !articulated {
             c.translateBy(x:60,y:60)
             c.rotate(by:motion.outing.rotation)
             c.translateBy(x:-60,y:-60)
         }
         let shift = motion.reaction == .peek ? pose.x*120*motion.direction : 0
         c.translateBy(x:60+shift,y:10)
-        c.rotate(by:pose.angle*motion.direction)
-        c.scaleBy(x:1/sqrt(pose.scale),y:pose.scale)
+        if !articulated {
+            c.rotate(by:pose.angle*motion.direction)
+            c.scaleBy(x:1/sqrt(pose.scale),y:pose.scale)
+        }
         c.translateBy(x:-60,y:-10)
         if let sheet { sheet.draw(motion,in:c) }
         else { drawCharacter(motion,palette,in:c) }

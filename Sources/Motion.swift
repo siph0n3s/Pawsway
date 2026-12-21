@@ -9,6 +9,7 @@ struct Motion {
     var mind = Temperament()
     var outing = Excursion()
     var dangling = false
+    var gesture: FemmeGesture?
     var desktop: Desktop?
     private var justDropped = false
     mutating func visitWindows() {
@@ -59,7 +60,20 @@ struct Motion {
         mode = .idle
         remaining = 1.2
     }
+    var chairTransition: (FemmeAction,Int)? {
+        guard femme, mode == .sit, reaction == nil, !following else { return nil }
+        if !outing.active && actionTime < 0.64 {
+            return (.sitDown,Int(actionTime/0.64*Double(animationFrameCount)))
+        }
+        let left = outing.step == .ground ? outing.secondsLeft : remaining
+        if left >= 0 && left < 0.56 && !settling && !(released && mind.grabs >= 3) {
+            return (.rise,min(animationFrameCount-1,Int((1-left/0.56)*Double(animationFrameCount))))
+        }
+        return nil
+    }
     var preferredRate: Int {
+        if chairTransition != nil { return 60 }
+        if femme && outing.landing { return 60 }
         if outing.active { return outing.rate }
         if reaction != nil { return 60 }
         switch mode {
@@ -237,7 +251,7 @@ struct Motion {
                 !mind.tired && (mode == .run || mode == .idle || mode == .sit)
             let wasActive = outing.active
             let result = outing.update(dt,world:desktop,area:Desktop.flip(bounds),size:size,
-                position:&point,direction:&direction,canStart:available,dropped:justDropped,speed:speed)
+                position:&point,direction:&direction,canStart:available,dropped:justDropped,speed:speed,articulated:femme)
             justDropped = false
             if let result {
                 if !wasActive {
@@ -251,7 +265,10 @@ struct Motion {
                 mode = result
                 dangling = outing.step == .perch
                 if dangling { time = Double(outing.frame)*2 * .pi/(3*Double(animationFrameCount)) }
-                if mode == .run { phase += dt*12 }
+                if mode == .run {
+                    let distance = hypot(point.x-x,point.y+y+size)
+                    phase += femme ? min(distance/size*12,dt*21) : dt*12
+                }
                 x = point.x
                 y = -point.y-size
                 previousCursor = cursor

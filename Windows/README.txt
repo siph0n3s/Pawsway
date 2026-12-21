@@ -29,7 +29,7 @@ Dance.png   Drink.png    Grabbed.png  Carry.png
 Dangle.png is optional (144 frames, 1728 x 1728). Without it the pet uses Sit.png.
 Reopen settings and click the preview to load your skin. Older single-sheet
 2592 x 4320 PNGs also work directly in Skins. FemmeSoule has a separate
-eleven-file format. Run Start.cmd again after editing any built-in skin.
+19-file format. Run Start.cmd again after editing any built-in skin.
 
 Hold Alt + Shift and press a top-row key or arrow.
 

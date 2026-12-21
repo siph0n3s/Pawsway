@@ -197,12 +197,17 @@ sealed partial class Pawsway
         if (support != IntPtr.Zero && w == null) Fall(area);
         elapsed += dt;
         bool done = elapsed >= duration;
-        Pose glide = poses[(int)Reaction.Glide,TripFrame];
-        double t = glide.X, s = Span;
+        double sample = Math.Min(1,elapsed/duration)*(FramesPerClip-1);
+        int index = (int)sample;
+        Pose glide = poses[(int)Reaction.Glide,index];
+        Pose nextSample = poses[(int)Reaction.Glide,Math.Min(index+1,FramesPerClip-1)];
+        double t = glide.X+(nextSample.X-glide.X)*(sample-index), s = Span;
+        Point previousPosition = new Point(px,py);
         mode = Mode.Run;
         if (w != null) {
             double top = w.Frame.Top, edge = top-s*.93;
-            double side = fromLeft ? w.Left-s*.91 : w.Right-s*.09;
+            double grip = femme ? .725 : .91;
+            double side = fromLeft ? w.Left-s*grip : w.Right-s*(1-grip);
             double baseY = Math.Min(w.Area.Bottom-s,top+Math.Min(s*1.4,w.Frame.Height*.5)-s/2);
             double length = Math.Max(0,w.Right-w.Left-s), x = w.Left+length*fraction;
             switch (trip) {
@@ -223,11 +228,14 @@ sealed partial class Pawsway
                     Pose jump = poses[(int)Reaction.Leap,TripFrame];
                     facing.ScaleX = x >= tripStart.X ? 1 : -1;
                     px = tripStart.X+(x-tripStart.X)*jump.X;
-                    py = tripStart.Y+(edge-tripStart.Y)*jump.X-s*jump.Y;
+                    double headroom = Math.Max(0,Math.Min(tripStart.Y,edge)-w.Area.Top);
+                    double height = femme ? Math.Min(s,headroom/.85) : s;
+                    py = tripStart.Y+(edge-tripStart.Y)*jump.X-height*jump.Y;
                     sway.Angle = -facing.ScaleX*jump.Angle*180/Math.PI;
                     if (done) BeginTrip(Trip.Walk,Math.Max(1.2,Math.Min(7,length/TravelSpeed)));
                     break;
                 case Trip.Walk:
+                    if (femme && length < 2*dpi) mode = Mode.Idle;
                     facing.ScaleX = fromLeft ? 1 : -1;
                     px = w.Left+length*(fromLeft ? t : 1-t);
                     py = edge;
@@ -236,7 +244,9 @@ sealed partial class Pawsway
                 case Trip.Perch:
                     mode = Mode.Sit;
                     px = x;
-                    py = top-.79*s;
+                    double u = (double)TripFrame/(FramesPerClip-1);
+                    double weight = Math.Min(1,Math.Min(u,1-u)/.12);
+                    py = edge+s*(femme ? .26*weight*weight*(3-2*weight) : .14);
                     if (done) {
                         Ledge next = null;
                         foreach (var candidate in ledges)
@@ -248,13 +258,14 @@ sealed partial class Pawsway
                             fromLeft = next.Frame.Left+next.Frame.Width/2 > x;
                             fraction = fromLeft ? 0 : 1;
                             BeginTrip(Trip.Jump,1.3);
-                        } else BeginTrip(Trip.HideBehind,2.8);
+                        } else { mode = Mode.Idle; BeginTrip(Trip.HideBehind,2.8); }
                     }
                     break;
                 case Trip.HideBehind:
                     mode = Mode.Idle;
                     px = x;
-                    py = edge+s*poses[(int)Reaction.Cover,TripFrame].Y;
+                    double offset = femme ? .14*(1-sample/(FramesPerClip-1)) : 0;
+                    py = edge+s*(poses[(int)Reaction.Cover,TripFrame].Y-offset);
                     py = Math.Min(w.Area.Bottom-s,py);
                     viewport.Clip = new RectangleGeometry(new Rect(0,0,Width,Math.Max(0,(top-py)/dpi)));
                     if (done) Fall(w.Area);
@@ -275,7 +286,7 @@ sealed partial class Pawsway
                     px = Math.Max(area.Left,Math.Min(area.Right-s,px));
                     mode = Mode.Sit;
                     py = area.Bottom-s;
-                    if (done) CancelTrip();
+                    if (done) { mode = Mode.Idle; CancelTrip(); }
                     break;
                 case Trip.Cross:
                     if (switchingScreen && !areas.Exists(a => a.Contains(tripTarget))) { CancelTrip(); return false; }
@@ -293,7 +304,10 @@ sealed partial class Pawsway
                     break;
             }
         }
-        if (mode == Mode.Run) phase += dt*12;
+        if (mode == Mode.Run) {
+            double distance = (new Point(px,py)-previousPosition).Length;
+            phase += femme ? Math.Min(distance/Span*12,dt*21) : dt*12;
+        }
         remaining = 1;
         return true;
     }

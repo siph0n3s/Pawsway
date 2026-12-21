@@ -399,7 +399,9 @@ func drawFemme(_ m:Motion,in c:CGContext) {
     let period = sleeping ? 2.0 : 3.0
     let rhythm = running ? m.phase : (dancing ? dancePhase : (held ? t*2 * .pi : m.time*period))
     let breath = sin(rhythm)
-    let drop = sleeping ? 66.0 : (seated ? 35.0 : 0)
+    let gesture = m.gesture
+    let seatWeight = m.dangling ? FemmeGesture.perch(Int(m.phase/(2 * .pi)*Double(animationFrameCount)+1e-8)) : 1.0
+    let drop = gesture?.bend ?? (sleeping ? 66.0 : (seated ? 35*seatWeight : 0))
     let lift = running ? 5*stride*stride : (dancing ? 4*sin(2*dancePhase) : 0)
     let details = FemmeDetails(c:c)
     c.saveGState()
@@ -408,9 +410,16 @@ func drawFemme(_ m:Motion,in c:CGContext) {
     c.scaleBy(x:0.36,y:-0.36)
     c.translateBy(x:-83,y:drop-lift)
     if m.mode == .sit && !m.dangling { details.seat() }
-    let lean = dancing ? 0.095*stride : (m.mode == .run ? 0.076 : 0)
+    if let g = gesture, g.sit > 0 {
+        c.saveGState()
+        c.setAlpha(g.sit)
+        c.translateBy(x:0,y:35-drop)
+        details.seat()
+        c.restoreGState()
+    }
+    let lean = gesture?.lean ?? (dancing ? 0.095*stride : (m.mode == .run ? 0.076 : 0))
     c.saveGState()
-    pivot(c,68,164,0.076*sin(rhythm-0.45)+0.115*stride-0.23*b-(seated ? 0.56 : 0))
+    pivot(c,68,164,0.076*sin(rhythm-0.45)+0.115*stride-0.23*b+(gesture?.trail ?? 0)-(seated ? 0.56*seatWeight : 0))
     rig.tail.draw(c)
     // Continue the tail behind the stockings where the reference is occluded.
     c.setFillColor(CGColor(srgbRed:0.15,green:0.147,blue:0.169,alpha:1))
@@ -425,11 +434,14 @@ func drawFemme(_ m:Motion,in c:CGContext) {
         let k = s*stride
         let knee, ankle: CGPoint
         let toe: Double
-        if m.dangling {
-            let swing = s*breath
-            knee = CGPoint(x:94+s*10,y:181+2*s)
-            ankle = CGPoint(x:95+s*10+14*swing,y:239-4*swing*swing)
-            toe = -0.13+0.21*swing
+        if let gesture {
+            (knee,ankle,toe) = gesture.leg(s)
+        } else if m.dangling {
+            let swing = s*sin(2*rhythm)
+            knee = CGPoint(x:83+s*10+11*seatWeight,y:201-(20-2*s)*seatWeight)
+            ankle = CGPoint(x:83+s*11+(12-s+6*swing)*seatWeight,
+                            y:273-(34+7*swing+4*swing*swing)*seatWeight)
+            toe = -s*0.08*(1-seatWeight)+(-0.13+0.21*swing)*seatWeight
         } else if m.mode == .sit {
             knee = CGPoint(x:94+s*8,y:178+2*s)
             ankle = CGPoint(x:98-s*8+6*sin(rhythm-0.4),y:229+s*5+3*breath)
@@ -440,13 +452,14 @@ func drawFemme(_ m:Motion,in c:CGContext) {
             toe = -0.34
         } else if running {
             // Offset the two foot tracks and lift only the returning leg.
-            let swing = max(0,s*cos(m.phase))
+            let recovery = max(0,s*cos(m.phase))
+            let swing = recovery*recovery
             let forward = max(0,k), back = max(0,-k)
-            let footX = 83+s*12+k*(s*k > 0 ? 24 : 4)-8*swing
-            let kneeX = 83+s*10 + (s > 0 ? 15 : 6)*forward + 4*swing
+            let footX = 83+s*12+(11+8*stride)*k-5*swing
+            let kneeX = 83+s*10+(6+5*stride)*k+9*swing
             knee = CGPoint(x:kneeX,y:202-11*swing-4*forward)
-            ankle = CGPoint(x:footX,y:272+lift-36*swing-9*back-4*forward)
-            toe = 0.37*back-0.23*forward+0.28*swing
+            ankle = CGPoint(x:footX,y:272+lift-35*swing-7*back*back)
+            toe = 0.32*back-0.21*forward+0.29*swing
         } else {
             let spread = held ? 13+7*stride : (dancing ? 5+4*stride : 0)
             let up = held ? 13+10*k : (dancing ? 18*max(0,k)-lift : 0)
@@ -469,7 +482,9 @@ func drawFemme(_ m:Motion,in c:CGContext) {
             if s > 0 && (m.mode == .carry || m.mode == .drink) { continue }
             var elbow = CGPoint(x:83+s*26,y:106)
             var hand = CGPoint(x:83+s*(59+2*breath),y:139)
-            if m.mode == .sit && s < 0 {
+            if let gesture {
+                (elbow,hand) = gesture.arm(s)
+            } else if m.mode == .sit && s < 0 {
                 elbow = CGPoint(x:41,y:101)
                 hand = CGPoint(x:60,y:54)
             } else if m.mode == .drink {
@@ -494,12 +509,19 @@ func drawFemme(_ m:Motion,in c:CGContext) {
                     hand.y -= a*66
                 }
             }
+            if m.dangling {
+                let rest = 1-seatWeight
+                elbow.x += rest*(83+s*26-elbow.x)
+                elbow.y += rest*(106-elbow.y)
+                hand.x += rest*(83+s*59-hand.x)
+                hand.y += rest*(139-hand.y)
+            }
             limbs.arm(s,hand:hand,elbow:elbow,closed:running)
         }
     }
     c.saveGState()
     let nod = dancing ? 0.11*sin(dancePhase-0.65) : (running ? 0.045*stride : 0.03*breath)
-    let tilt = (sleeping ? 0.33 : (seated ? -0.18 : nod))+0.14*a-0.1*b-0.22*shot.tip
+    let tilt = (gesture?.nod ?? (sleeping ? 0.33 : (seated ? -0.18*seatWeight : nod)))+0.14*a-0.1*b-0.22*shot.tip
     pivot(c,83,58,tilt)
     c.translateBy(x:83,y:58-3*shot.tip)
     c.scaleBy(x:1.105,y:1.105)
@@ -513,8 +535,8 @@ func drawFemme(_ m:Motion,in c:CGContext) {
     }
     rig.head.draw(c)
     let blink = cos(rhythm-4.8) > 0.989 && !running && !held
-    let wink = a>0.5 || (dancing && stride>0.8) || (m.mode == .sit && breath>0.88)
-    details.face(m,closed:sleeping || blink || shot.tip>0.17,wink:wink,angry:held,sip:shot.lift,blush:shot.blush)
+    let wink = gesture?.wink == true || a>0.5 || (dancing && stride>0.8) || (m.mode == .sit && breath>0.88)
+    details.face(m,closed:gesture?.closed == true || sleeping || blink || shot.tip>0.17,wink:wink,angry:held,sip:shot.lift,blush:shot.blush)
     c.restoreGState()
     c.restoreGState()
     if m.mode == .drink {

@@ -15,7 +15,7 @@ using Forms = System.Windows.Forms;
 
 sealed partial class Pawsway : Window
 {
-    enum Mode { Idle, Run, Sleep, Sit, Dance, Drink, Grabbed, Carry, ExtraA, ExtraB, Angry, Dangle }
+    enum Mode { Idle, Run, Sleep, Sit, Dance, Drink, Grabbed, Carry, ExtraA, ExtraB, Climb, Jump, Fall, Land, Stretch, Wave, SitDown, Rise, Angry, Dangle }
     const string Key = @"HKEY_CURRENT_USER\Software\Mintuuu";
     readonly Image pet = new Image();
     readonly ScaleTransform facing = new ScaleTransform();
@@ -206,7 +206,7 @@ sealed partial class Pawsway : Window
     void Schedule()
     {
         if (!active) return;
-        bool resting = (trip == Trip.None || trip == Trip.Ground) && !reaction.HasValue && !following && (mode == Mode.Idle || mode == Mode.Sleep || mode == Mode.Sit);
+        bool resting = !SittingDown && !Rising && (trip == Trip.None || (trip == Trip.Ground && !Landing)) && !reaction.HasValue && !following && (mode == Mode.Idle || mode == Mode.Sleep || mode == Mode.Sit);
         if (!resting) {
             if (!synced) {
                 timer.Stop();
@@ -656,6 +656,36 @@ sealed partial class Pawsway : Window
         }
     }
 
+    double sitTime;
+    bool SittingDown { get { return femme && mode == Mode.Sit && !following && !reaction.HasValue &&
+        trip == Trip.None && sitTime < .64; } }
+    double ChairTimeLeft { get { return trip == Trip.Ground ? duration-elapsed : remaining; } }
+    bool Rising { get { return femme && mode == Mode.Sit && !following && !reaction.HasValue &&
+        (trip == Trip.None || trip == Trip.Ground) && !settling && !(released && grabs >= 3) && ChairTimeLeft < .56; } }
+    bool Landing { get { return femme && trip == Trip.Ground && elapsed < .64; } }
+
+    bool DrawPerformance()
+    {
+        Mode action;
+        int frame;
+        if (trip == Trip.Climb || trip == Trip.Cling) { action = Mode.Climb; frame = TripFrame; }
+        else if (trip == Trip.Jump) { action = Mode.Jump; frame = TripFrame; }
+        else if (trip == Trip.Fall) { action = Mode.Fall; frame = TripFrame; }
+        else if (Landing) { action = Mode.Land; frame = (int)(elapsed/.64*FramesPerClip); }
+        else if (SittingDown) { action = Mode.SitDown; frame = (int)(sitTime/.64*FramesPerClip); }
+        else if (Rising) { action = Mode.Rise; frame = (int)((1-ChairTimeLeft/.56)*FramesPerClip); }
+        else if (reaction == Reaction.Stretch || reaction == Reaction.Inspect || reaction == Reaction.Joy) {
+            action = reaction == Reaction.Stretch ? Mode.Stretch : reaction == Reaction.Inspect ? Mode.Wave : Mode.Jump;
+            double t = 1-remaining/poses[(int)reaction.Value,0].Duration;
+            frame = (int)(t*FramesPerClip);
+        } else return false;
+        // These poses already include the lean, reach and weight shift.
+        sway.Angle = shift.Y = 0;
+        stretch.ScaleX = stretch.ScaleY = 1;
+        DrawFrame((int)action,Math.Max(0,Math.Min(FramesPerClip-1,frame)));
+        return true;
+    }
+
     int lastX,lastY;
     double lastScale;
     void Tick()
@@ -671,6 +701,7 @@ sealed partial class Pawsway : Window
                 ScanDesktop();
                 nextRead = now+(support != IntPtr.Zero || mode == Mode.Grabbed ? .05 : 1);
             }
+            sitTime = mode == Mode.Sit ? sitTime+dt : 0;
             Advance(dt,CursorPosition());
             int x = (int)Math.Round(px), y = (int)Math.Round(py);
             if (x != lastX || y != lastY || dpi != lastScale) {
@@ -682,6 +713,7 @@ sealed partial class Pawsway : Window
             }
         }
         Schedule();
+        if (femme && DrawPerformance()) return;
         if (trip == Trip.Perch && (currentFile == null || (customPages != null && customPages[(int)Mode.Dangle] != null))) {
             DrawFrame((int)Mode.Dangle,TripFrame);
             return;

@@ -96,6 +96,7 @@ sealed partial class Pawsway
     void ResetPlan()
     {
         CancelTrip();
+        sitTime = 0;
         reaction = null;
         edgeTrip = manual = settling = released = following = false;
         destination = null;

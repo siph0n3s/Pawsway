@@ -1,6 +1,7 @@
 import AppKit
 
 func runChecks() {
+    checkFemmeActions()
     checkDesktop()
     checkBehavior()
     var m = Motion()
@@ -314,4 +315,63 @@ private func checkDesktop() {
         }
     }
     print("Desktop checks passed: two displays, occlusion, traversal, moving and minimized windows.")
+}
+
+private func checkFemmeActions() {
+    for action in FemmeAction.allCases {
+        autoreleasepool {
+            let url = URL(fileURLWithPath:"Windows/Skins/FemmeSoule/"+action.rawValue+".png")
+            precondition(SkinSheet.read(url,columns:sheetColumns,count:animationFrameCount) != nil)
+        }
+        for i in 0..<animationFrameCount {
+            let pose = FemmeGesture(action,i)
+            for side in [-1.0,1.0] {
+                let (elbow,hand) = pose.arm(side)
+                let (knee,ankle,_) = pose.leg(side)
+                for joint in [elbow,hand,knee,ankle] {
+                    precondition(joint.x.isFinite && joint.y.isFinite)
+                }
+            }
+        }
+    }
+    let impact = FemmeGesture(.fall,animationFrameCount-1)
+    let landing = FemmeGesture(.land,0)
+    for s in [-1.0,1.0] {
+        precondition(impact.arm(s) == landing.arm(s))
+        precondition(impact.leg(s) == landing.leg(s))
+    }
+    let area = CGRect(x:0,y:20,width:960,height:520)
+    let work = Desktop.flip(area)
+    let surfaces = Ledge.visible([(1,CGRect(x:258,y:-310,width:268,height:244)),
+                                  (2,CGRect(x:625,y:-358,width:265,height:236))],areas:[work],size:150)
+    var m = Motion()
+    m.selectCharacter(femme:true)
+    m.x = 36
+    m.y = 20
+    let cursor = CGPoint(x:235,y:110)
+    m.perform(7,cursor:cursor,bounds:area,size:150)
+    m.remaining = 0.65
+    var seen = Set<FemmeAction>()
+    for i in 0..<1800 {
+        if i == 402 {
+            m.desktop = Desktop(areas:[work],windows:surfaces)
+            m.visitWindows()
+        }
+        m.advance(1/60,bounds:area,size:150,cursor:cursor)
+        if let (action,index) = m.performance {
+            seen.insert(action)
+            precondition((0..<animationFrameCount).contains(index))
+            let sample = m.femmePose()
+            precondition(sample.gesture?.action == action && sample.direction == m.direction)
+            precondition(m.preferredRate >= 60)
+        }
+    }
+    m.perform(8,cursor:cursor,bounds:area,size:150)
+    for _ in 0..<360 {
+        m.advance(1/60,bounds:area,size:150,cursor:cursor)
+        if let (action,_) = m.performance { seen.insert(action) }
+        else if m.mode == .sit { precondition(m.preferredRate == 20) }
+    }
+    precondition(seen == Set(FemmeAction.allCases))
+    print("Femme Soule playback checks passed for all eight actions.")
 }

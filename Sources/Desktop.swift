@@ -74,6 +74,9 @@ struct Excursion {
     private(set) var rotation = 0.0
     private(set) var mask: CGRect?
     var frame: Int { min(animationFrameCount-1,Int(elapsed/duration*Double(animationFrameCount))) }
+    var secondsLeft: Double { duration-elapsed }
+    var landing: Bool { step == .ground && elapsed < 0.64 }
+    var landingFrame: Int { min(animationFrameCount-1,Int(elapsed/0.64*Double(animationFrameCount))) }
     var rate: Int { step == .ground ? 20 : 60 }
 
     mutating func cancel() {
@@ -96,7 +99,7 @@ struct Excursion {
 
     mutating func update(_ dt:Double, world:Desktop, area:CGRect, size:Double,
                          position p:inout CGPoint, direction:inout Double,
-                         canStart:Bool, dropped:Bool, speed:Double) -> Motion.Mode? {
+                         canStart:Bool, dropped:Bool, speed:Double, articulated:Bool = false) -> Motion.Mode? {
         let s = size
         delay -= dt
         if !active {
@@ -145,13 +148,19 @@ struct Excursion {
         }
         elapsed += dt
         let done = elapsed >= duration
-        let glide = Reaction.glide.pose(frame)
+        // Interpolate the path between the 144 samples on long walks.
+        let phase = min(1,elapsed/duration)*Double(animationFrameCount-1)
+        let i = Int(phase)
+        var glide = Reaction.glide.pose(i)
+        let next = Reaction.glide.pose(min(animationFrameCount-1,i+1))
+        glide.x += (next.x-glide.x)*(phase-Double(i))
         let jump = Reaction.leap.pose(frame)
         func blend(_ a:Double,_ b:Double) -> Double { a+(b-a)*glide.x }
         var mode = Motion.Mode.run
         if let w {
             let top = w.frame.minY
-            let side = fromLeft ? w.left-s*0.91 : w.right-s*0.09
+            let grip = articulated ? 0.725 : 0.91
+            let side = fromLeft ? w.left-s*grip : w.right-s*(1-grip)
             let base = min(w.area.maxY-s,top+min(s*1.4,w.frame.height*0.5)-s/2)
             let edge = top-s*0.93
             let length = max(0,w.right-w.left-s)
@@ -169,16 +178,20 @@ struct Excursion {
                 if done { begin(.walk,p,max(1.2,min(7,length/speed))) }
             case .jump:
                 direction = x >= start.x ? 1 : -1
-                p = CGPoint(x:start.x+(x-start.x)*jump.x,y:max(w.area.minY,start.y+(edge-start.y)*jump.x-s*jump.y))
+                let headroom = max(0,min(start.y,edge)-w.area.minY)
+                let height = articulated ? min(s,headroom/0.85) : s
+                p = CGPoint(x:start.x+(x-start.x)*jump.x,y:max(w.area.minY,start.y+(edge-start.y)*jump.x-height*jump.y))
                 rotation = direction*jump.angle
                 if done { begin(.walk,p,max(1.2,min(7,length/speed))) }
             case .walk:
+                if articulated && length < 2 { mode = .idle }
                 direction = fromLeft ? 1 : -1
                 p = CGPoint(x:w.left+length*(fromLeft ? glide.x : 1-glide.x),y:edge)
                 if done { fraction = fromLeft ? 1 : 0; begin(.perch,p,4.8) }
             case .perch:
                 mode = .sit
-                p = CGPoint(x:x,y:top-0.79*s)
+                let depth = articulated ? 0.26*FemmeGesture.perch(frame) : 0.14
+                p = CGPoint(x:x,y:edge+depth*s)
                 if done {
                     let others = world.windows.filter { $0.id != w.id && $0.area == w.area }
                     if !jumped, let next = others.min(by:{ abs($0.frame.midX-x)<abs($1.frame.midX-x) }) {
@@ -187,12 +200,13 @@ struct Excursion {
                         fromLeft = next.frame.midX > x
                         fraction = fromLeft ? 0 : 1
                         begin(.jump,p,1.3)
-                    } else { begin(.hide,p,2.8) }
+                    } else { mode = .idle; begin(.hide,p,2.8) }
                 }
             case .hide:
                 mode = .idle
                 let cover = Reaction.cover.pose(frame)
-                p = CGPoint(x:x,y:edge+s*cover.y)
+                let offset = articulated ? 0.14*(1-phase/Double(animationFrameCount-1)) : 0
+                p = CGPoint(x:x,y:edge+s*(cover.y-offset))
                 mask = w.frame
                 if done {
                     support = nil
@@ -214,7 +228,7 @@ struct Excursion {
                 p.x = max(area.minX,min(area.maxX-s,p.x))
                 mode = .sit
                 p.y = area.maxY-s
-                if done { cancel() }
+                if done { mode = .idle; cancel() }
             case .cross:
                 direction = target.x >= start.x ? 1 : -1
                 p = CGPoint(x:blend(start.x,target.x),y:blend(start.y,target.y))
