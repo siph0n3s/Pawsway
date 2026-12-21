@@ -233,10 +233,19 @@ sealed partial class Pawsway : Window
         Tick();
     }
 
-    void StopPet() { CancelChase(); ReleasePet(); StopClock(); Hide(); }
+    void StopPet()
+    {
+        eventTimer.Stop();
+        ResetEvents();
+        autoHidden = false;
+        Respond(Cue.None);
+        HidePet();
+    }
+    void HidePet() { CancelChase(); ReleasePet(); StopClock(); Hide(); }
     void StartPet()
     {
-        if (active) return;
+        eventTimer.Start();
+        if (active || autoHidden) return;
         last = clock.Elapsed.TotalSeconds;
         previousCursor = null;
         nextRead = nextClockCheck = 0;
@@ -274,6 +283,7 @@ sealed partial class Pawsway : Window
                 window.CheckSkinMenu();
                 window.CheckBehavior();
                 window.CheckDesktop();
+                CheckEvents();
                 window.Close();
                 return 0;
             }
@@ -333,6 +343,7 @@ sealed partial class Pawsway : Window
         };
         LostMouseCapture += delegate { ReleasePet(); };
         viewport.Children.Add(pet);
+        LoadAccessories();
         Content = viewport;
         if (check) return;
 
@@ -341,6 +352,7 @@ sealed partial class Pawsway : Window
         menu.Items.Add(skinMenu);
         menu.Items.Add(stateMenu);
         DesktopMenu();
+        EventMenu();
         menu.Opening += delegate { CancelChase(); };
         stateMenu.DropDownOpening += delegate { ShowState(); };
         ShowState();
@@ -379,6 +391,8 @@ sealed partial class Pawsway : Window
         tray.ContextMenuStrip = menu;
         tray.Visible = true;
         Closing += delegate {
+            eventTimer.Stop();
+            ResetEvents();
             SaveBond();
             for (int i=1; i<=LastShortcut; i++) UnregisterHotKey(handle,i);
         };
@@ -851,7 +865,7 @@ sealed partial class Pawsway : Window
         if (IsVisible) {
             dpi = PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11;
             if (support != IntPtr.Zero && nextRead-now > .05) nextRead = now;
-            if (useWindows && (now >= nextRead || dropped)) {
+            if (useWindows && cue==Cue.None && (now >= nextRead || dropped)) {
                 ScanDesktop();
                 nextRead = now+(support != IntPtr.Zero || mode == Mode.Grabbed ? .05 : 1);
             }
@@ -914,6 +928,7 @@ sealed partial class Pawsway : Window
             return;
         }
         if (expectedCursor.HasValue) { Chase(dt,cursor); return; }
+        if (cue!=Cue.None) { AdvanceEvent(dt,area,right,bottom,cursor); return; }
         if (AdvanceTrip(dt,area)) { previousCursor = cursor; return; }
         remaining -= dt;
         Point? previous = previousCursor;

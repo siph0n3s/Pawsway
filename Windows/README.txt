@@ -1,12 +1,22 @@
 Pawsway for Windows 11
 
 Extract all files to a writable folder. Keep Skins, Behavior.cs,
-Pawsway.cs, Desktop.cs, Pawsway.manifest and Reactions.bin beside Start.cmd. Double-click Start.cmd to build with
+Pawsway.cs, Desktop.cs, SystemEvents.cs, EventArt.png, Pawsway.manifest and
+Reactions.bin beside Start.cmd. Double-click Start.cmd to build with
 the .NET Framework 4.8 compiler, check all five characters and start the app.
 For later launches, open Pawsway.exe.
 
 Right-click the tray icon or press Alt + Shift + 3. Open Персонаж (Character)
 and click a thumbnail to switch. The selection persists across launches.
+
+Open Реакции (Reactions) to adjust typing, absence, music, power, night sleep
+and full-screen game detection. Windows estimates typing from input activity
+with a stationary pointer. Music depends on what the media session reports.
+Enable Скрывать в любом полном экране for games that go undetected.
+Загрузки файлов is off by default. It checks recent temporary download
+extensions and modification times in Downloads. День рождения… lets you
+save a day and month for an annual greeting. Choose Отключить to clear it.
+All checks run locally without recording keys, screen images or file contents.
 
 Leave a character-height gap above a window. Select Прогуляться по окнам сейчас
 to explore, or drop the pet with its feet near the window top. Move or minimize

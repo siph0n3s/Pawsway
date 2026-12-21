@@ -44,7 +44,7 @@ sealed partial class Pawsway
     readonly List<Ledge> ledges = new List<Ledge>();
     readonly List<Rect> areas = new List<Rect>();
     double nextRead;
-    bool useWindows = true, requested, dropped;
+    bool useWindows = true, requested, dropped, userTrip;
 
     void ScanDesktop()
     {
@@ -125,7 +125,7 @@ sealed partial class Pawsway
     {
         if (trip != Trip.None) { delay = 18; sway.Angle = 0; }
         trip = Trip.None;
-        requested = dropped = false;
+        requested = dropped = userTrip = false;
         support = IntPtr.Zero;
         viewport.Clip = null;
     }
@@ -180,6 +180,7 @@ sealed partial class Pawsway
                 BeginTrip(Trip.Cross,Math.Min(5,Math.Max(1,Math.Abs(tripTarget.X-px)/TravelSpeed)));
             }
         }
+        userTrip = requested || near != null;
         requested = released = following = manual = false;
         destination = null;
         boredom = Math.Max(0,boredom-20);

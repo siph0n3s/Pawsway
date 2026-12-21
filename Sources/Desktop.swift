@@ -65,6 +65,7 @@ struct Excursion {
     private var switchingScreen = false
     var delay = 6.0
     var requested = false
+    private(set) var userTrip = false
     private var serial = 0
     private var support: UInt32?
     private var start = CGPoint.zero, target = CGPoint.zero
@@ -82,6 +83,7 @@ struct Excursion {
     mutating func cancel() {
         if active { delay = 18 }
         step = nil
+        userTrip = false
         requested = false
         support = nil
         rotation = 0
@@ -107,6 +109,7 @@ struct Excursion {
                 p.x+s/2 >= w.left && p.x+s/2 <= w.right && abs(p.y+s*0.93-w.frame.minY) < s*0.26
             }
             if dropped, let w = near {
+                userTrip = true
                 support = w.id
                 fraction = min(1,max(0,(p.x-w.left)/max(1,w.right-w.left-s)))
                 jumped = true
@@ -115,6 +118,7 @@ struct Excursion {
                 guard requested || (delay <= 0 && canStart) else { return nil }
                 serial += 1
                 let force = requested
+                userTrip = requested
                 requested = false
                 jumped = false
                 let choices = world.windows.filter { $0.area == area }

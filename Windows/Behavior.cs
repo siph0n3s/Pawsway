@@ -95,6 +95,10 @@ sealed partial class Pawsway
 
     void ResetPlan()
     {
+        if (cue == Cue.Writing) ClickThrough(false);
+        cue = Cue.None;
+        quietLeft = null;
+        accessory.Source = null;
         CancelTrip();
         sitTime = 0;
         reaction = null;

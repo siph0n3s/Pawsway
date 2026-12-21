@@ -29,7 +29,7 @@ for %%S in (Mint Peach Lilac Frost FemmeSoule) do (
  /reference:"%FX%\WPF\WindowsBase.dll" /reference:"%FX%\WPF\PresentationCore.dll" ^
  /reference:"%FX%\WPF\PresentationFramework.dll" /reference:System.Xaml.dll ^
  /reference:System.Windows.Forms.dll /reference:System.Drawing.dll ^
- /resource:Reactions.bin,Reactions.bin !assets! /win32manifest:Pawsway.manifest Desktop.cs Behavior.cs Pawsway.cs > Pawsway-build.log 2>&1
+ /resource:EventArt.png,EventArt.png /resource:Reactions.bin,Reactions.bin !assets! /win32manifest:Pawsway.manifest SystemEvents.cs Desktop.cs Behavior.cs Pawsway.cs > Pawsway-build.log 2>&1
 if errorlevel 1 (
   type Pawsway-build.log
   echo Build failed. Close Pawsway first. See Pawsway-build.log in this folder.

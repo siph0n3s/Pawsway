@@ -37,6 +37,18 @@ Open **Состояние** (State) in settings for a snapshot of energy, mood, 
 
 Hiding the pet pauses its behavior. All skins share one personality.
 
+## System reactions
+
+Open **Реакции** (Reactions) in settings to switch reactions on or off. Dragging and manual actions take priority. All checks run locally. Pawsway does not capture keystrokes, screen images, audio or file contents.
+
+- Sustained typing sends the pet to a bottom corner where clicks pass through. It resumes after four quiet seconds. macOS uses an aggregate key event counter. Windows estimates typing from input activity while the pointer stays still.
+- After five minutes without input the pet sleeps and greets you on return. From 11 PM to 6 AM local time it wears a nightcap and sleeps.
+- Music starts a dance that ends when playback stops. macOS listens for Apple Music and Spotify playback changes. Windows uses the current system media session. Some players do not report music or playback changes.
+- At 20% battery or less the pet briefly looks tired. Connecting power makes it celebrate.
+- Enable **Загрузки файлов** (off by default) to sit during downloads. Pawsway checks the Downloads folder for recently modified .crdownload, .part, .download and .opdownload entries. macOS may ask for folder access. Short downloads and other locations or formats may go undetected.
+- The pet hides during recognized full-screen games and returns afterwards. Detection uses system game signals, app categories or installation paths and window bounds. Enable **Скрывать в любом полном экране** to include other full-screen apps.
+- Set **День рождения…** for a yearly greeting. Only the day, month and last greeting year are saved locally. Clear the date on macOS or choose **Отключить** on Windows to disable it.
+
 ## Playing on windows
 
 Leave about one character height above a window and a clear stretch of its top edge. Open settings and choose **Прогуляться по окнам сейчас** (Explore windows now), or drop the character with its feet near the top edge. Move the window to take the pet along. Minimize it and the pet falls to the bottom of the work area.

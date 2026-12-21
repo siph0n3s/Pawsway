@@ -1,6 +1,7 @@
 import AppKit
 
 func runChecks() {
+    checkEvents()
     checkFemmeActions()
     checkDesktop()
     checkBehavior()
@@ -374,4 +375,63 @@ private func checkFemmeActions() {
     }
     precondition(seen == Set(FemmeAction.allCases))
     print("Femme Soule playback checks passed for all eight actions.")
+}
+
+private func checkEvents() {
+    var policy = EventPolicy()
+    var input = ActivitySample()
+    input.music = true
+    precondition(policy.choose(input,now:0) == .music)
+    input.typing = true
+    for i in 1...9 { precondition(policy.choose(input,now:Double(i)) == .music) }
+    precondition(policy.choose(input,now:10) == .writing)
+    input.typing = false
+    for i in 11...13 { precondition(policy.choose(input,now:Double(i)) == .writing) }
+    input.download = true
+    precondition(policy.choose(input,now:14) == .download)
+    input.download = false
+    precondition(policy.choose(input,now:15) == .music)
+    input.music = false
+    precondition(policy.choose(input,now:16) == nil)
+    input.idle = 300
+    precondition(policy.choose(input,now:316) == .away)
+    input.idle = 0
+    precondition(policy.choose(input,now:317) == .welcome)
+    precondition(policy.choose(input,now:322) == nil)
+    input.plugged = false
+    input.charge = 20
+    precondition(policy.choose(input,now:323) == .tired)
+    precondition(policy.choose(input,now:330) == nil)
+    input.plugged = true
+    precondition(policy.choose(input,now:331) == .charging)
+    input.late = true
+    precondition(policy.choose(input,now:336) == .bedtime)
+    input.birthday = true
+    precondition(policy.choose(input,now:337) == .birthday)
+    input.birthday = false
+    precondition(policy.choose(input,now:345) == .birthday)
+    precondition(policy.choose(input,now:346) == .bedtime)
+    var pet = Motion()
+    pet.selectCharacter(femme:true)
+    let area = CGRect(x:0,y:0,width:1000,height:600)
+    let cursor = CGPoint(x:50,y:300)
+    pet.respond(.writing)
+    for _ in 0..<600 { pet.advance(1/60,bounds:area,size:120,cursor:cursor) }
+    precondition(pet.x>878 && pet.mode == .sit && pet.preferredRate == 20)
+    pet.respond(.away)
+    precondition(pet.mode == .sleep && pet.preferredRate == 12)
+    pet.respond(.welcome)
+    precondition(pet.reaction == .joy)
+    for _ in 0..<60 { pet.advance(1/60,bounds:area,size:120,cursor:cursor) }
+    precondition(pet.mode == .dance && pet.reaction == nil)
+    pet.respond(.music)
+    pet.respond(nil)
+    precondition(pet.mode == .idle)
+    pet.perform(7,cursor:cursor,bounds:area,size:120)
+    pet.respond(.music)
+    precondition(pet.cue == nil && pet.mode == .sleep)
+    pet.grab(at:.zero)
+    pet.respond(.bedtime)
+    precondition(pet.mode == .grabbed)
+    print("System reaction checks passed.")
 }

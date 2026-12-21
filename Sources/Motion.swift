@@ -24,7 +24,33 @@ struct Motion {
     private var recoilStart = 0.0
     private var rests = 0
 
+    private(set) var cue: SystemCue?
+    private var quietLeft: Bool?
+
+    // Only cancel an action we started. Hotkeys, grabs and window commands win.
+    mutating func respond(_ event:SystemCue?) {
+        guard event != cue, mode != .grabbed, !chasing, !manual, !released,
+              !outing.requested, !outing.userTrip, !intro else { return }
+        resetPlan()
+        cue = event
+        previousCursor = nil
+        remaining = 4
+        switch event {
+        case .away,.bedtime: mode = .sleep
+        case .download,.writing: mode = .sit
+        case .tired: mode = .sleep
+        case .music,.birthday: mode = .dance
+        case .charging,.welcome:
+            reaction = .joy
+            mode = .idle
+            mind.mood = min(100,mind.mood+10)
+        case nil: mode = .idle; remaining = 1.2
+        }
+    }
+
     private mutating func resetPlan() {
+        cue = nil
+        quietLeft = nil
         outing.cancel()
         dangling = false
         justDropped = false
@@ -243,6 +269,26 @@ struct Motion {
             tilt += (target-tilt)*(1-exp(-14*dt))
             x = nextX
             y = min(top,max(bottom,cursor.y-anchor.y))
+            return
+        }
+        if let cue {
+            if cue == .writing {
+                if quietLeft == nil { quietLeft = cursor.x >= bounds.midX }
+                let dx = (quietLeft == true ? left : right)-x, dy = bottom-y
+                let distance = hypot(dx,dy)
+                if distance > 1 {
+                    mode = .run
+                    direction = dx < 0 ? -1 : 1
+                    let step = min(distance,speed*dt)
+                    phase += step/size*12
+                    x += dx/distance*step
+                    y += dy/distance*step
+                } else if mode != .sit { mode = .sit; actionTime = 0 }
+            } else if reaction == .joy && actionTime >= Reaction.joy.duration {
+                reaction = nil
+                actionTime = 0
+                mode = .dance
+            }
             return
         }
         if let desktop {

@@ -30,6 +30,14 @@ final class PetView: NSView {
         c.translateBy(x:-60,y:-10)
         if let sheet { sheet.draw(motion,in:c) }
         else { drawCharacter(motion,palette,in:c) }
+        switch motion.cue {
+        case .bedtime:
+            if motion.direction < 0 { c.translateBy(x:120,y:0); c.scaleBy(x:-1,y:1) }
+            (palette.isFemme ? EventArt.smallCap : .cap).draw(in:c)
+        case .birthday: EventArt.greeting.draw(in:c)
+        case .tired: EventArt.battery.draw(in:c)
+        default: break
+        }
     }
     var onGrab: (() -> Void)?
     private let sample = CGContext(data:nil,width:1,height:1,bitsPerComponent:8,
@@ -82,6 +90,9 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var screenClock: AnyObject?
     private var frameRate = 0
     let keys = HotKeys()
+    let events = SystemEvents()
+    var eventTimer: Timer?
+    private var autoHidden = false
     private var nextWindowRead = 0.0
     private var useWindows: Bool { !defaults.bool(forKey:"ignoreWindows") }
     private var nextClockCheck = 0.0
@@ -157,6 +168,15 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func stop() {
+        eventTimer?.invalidate()
+        eventTimer = nil
+        events.reset()
+        autoHidden = false
+        pet.motion.respond(nil)
+        hidePanel()
+    }
+
+    private func hidePanel() {
         pet.motion.cancelChase()
         pet.motion.release()
         schedule(0)
@@ -164,7 +184,31 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func start() {
-        guard frameRate == 0 else { return }
+        if eventTimer == nil {
+            events.start()
+            let t = Timer(timeInterval:1,repeats:true) { [weak self] _ in self?.pollEvents() }
+            t.tolerance = 0.15
+            eventTimer = t
+            RunLoop.main.add(t,forMode:.common)
+        }
+        guard frameRate == 0, !autoHidden else { return }
+        showPanel()
+    }
+
+    func pollEvents() {
+        if events.shouldHide() && pet.motion.mode != .grabbed {
+            if !autoHidden { autoHidden = true; hidePanel() }
+            return
+        }
+        if autoHidden { autoHidden = false; showPanel() }
+        pet.motion.respond(events.sample())
+        if pet.motion.cue == .birthday {
+            let year = Calendar.current.component(.year,from:Date())
+            if defaults.integer(forKey:"greeted") != year { defaults.set(year,forKey:"greeted") }
+        }
+    }
+
+    private func showPanel() {
         last = ProcessInfo.processInfo.systemUptime
         pet.motion.previousCursor = nil
         nextClockCheck = 0
@@ -231,6 +275,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         item("Играть с окнами",#selector(toggleWindows),in:menu).state = useWindows ? .on : .off
         if useWindows { _ = item("Прогуляться по окнам сейчас",#selector(visit),in:menu) }
+        item("Реакции",nil,in:menu).submenu = eventsMenu()
         stateMenu = NSMenu()
         item("Состояние",nil,in:menu).submenu = stateMenu
         pet.motion.selectCharacter(femme:pet.palette.isFemme)
@@ -346,7 +391,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let location = pet.motion.mode == .grabbed ? cursor : center
         guard let screen = NSScreen.screens.first(where:{ $0.frame.contains(location) }) ?? panel.screen ?? NSScreen.main else { return }
         if pet.motion.outing.tracking && nextWindowRead-now > 0.05 { nextWindowRead = now }
-        if useWindows && now >= nextWindowRead {
+        if useWindows && pet.motion.cue == nil && now >= nextWindowRead {
             pet.motion.desktop = Desktop.read(size:size)
             let tracking = pet.motion.outing.tracking || pet.motion.mode == .grabbed
             nextWindowRead = now+(tracking ? 0.05 : 1.0)
@@ -374,7 +419,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let scale = screen.backingScaleFactor
         let snapped = CGPoint(x:(origin.x*scale).rounded()/scale,y:(origin.y*scale).rounded()/scale)
         if snapped != panel.frame.origin { panel.setFrameOrigin(snapped) }
-        let ignore = pet.motion.mode != .grabbed && !pet.containsCharacter(panel.mouseLocationOutsideOfEventStream)
+        let ignore = pet.motion.cue == .writing || pet.motion.mode != .grabbed && !pet.containsCharacter(panel.mouseLocationOutsideOfEventStream)
         if panel.ignoresMouseEvents != ignore { panel.ignoresMouseEvents = ignore }
         pet.needsDisplay = true
         schedule(pet.motion.preferredRate)

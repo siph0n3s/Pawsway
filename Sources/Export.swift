@@ -83,6 +83,7 @@ private func writeSheet(_ mode:Motion.Mode, palette:Palette, url:URL, dangling:B
 }
 
 func exportFrames() throws {
+    try exportEventArt()
     try exportReactions()
     for (index,palette) in Palette.all.enumerated() {
         let folder = URL(fileURLWithPath:"Windows/Skins").appendingPathComponent(skinFolders[index])
