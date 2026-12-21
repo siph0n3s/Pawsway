@@ -76,13 +76,23 @@ func runChecks() {
         drag.mode = .sleep
         precondition(drag.preferredRate == 12)
     }
-    let sheets = SkinSheet.files(in:URL(fileURLWithPath:"Windows",isDirectory:true))
-    let standard = sheets.filter { ["skin0.png","skin1.png","skin2.png","skin3.png"].contains($0.lastPathComponent) }
-    precondition(standard.count == 4)
-    for url in standard {
-        autoreleasepool { precondition(SkinSheet(url) != nil) }
+    let root = URL(fileURLWithPath:"Windows/Skins",isDirectory:true)
+    let folders = SkinSheet.files(in:root)
+    precondition(skinFolders == Palette.all.map { $0.name.replacingOccurrences(of:" ",with:"") })
+    precondition(clipFiles.count == animationClips.count)
+    for (i,name) in skinFolders.enumerated() {
+        let folder = folders.first { $0.lastPathComponent == name }!
+        if Palette.all[i].isFemme {
+            for clip in clipFiles {
+                autoreleasepool {
+                    let url = folder.appendingPathComponent(clip+".png")
+                    precondition(SkinSheet.read(url,columns:sheetColumns,count:animationFrameCount) != nil)
+                }
+            }
+        } else {
+            autoreleasepool { precondition(SkinSheet(folder)?.pages.count == SkinSheet.clips.count) }
+        }
     }
-    precondition(SkinSheet(URL(fileURLWithPath:"Windows/skin4.png")) == nil)
     precondition(SkinSheet(URL(fileURLWithPath:"README.md")) == nil)
     var slot = 0
     for clip in SkinSheet.clips {

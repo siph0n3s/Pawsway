@@ -2,7 +2,7 @@ import AppKit
 
 func drawCharacter(_ live: Motion, _ palette: Palette, in c: CGContext) {
     let m = palette.isFemme ? live.femmePose() : live
-    let winter = palette.name == "Иней"
+    let winter = palette.name == "Frost"
     let ink = palette.ink, snow = 0xFFFCF2, red = 0xEF4562, gold = 0xFFD054
     let glove = winter ? red : palette.fur
     func color(_ n: Int) -> CGColor {

@@ -5,10 +5,10 @@ struct Palette {
     let name: String
     let fur, shade, ink: Int
     static let all = [
-        Palette(name: "Мята", fur: 0x87E8CA, shade: 0x45C3AC, ink: 0x17454D),
-        Palette(name: "Персик", fur: 0xFFBD91, shade: 0xED896F, ink: 0x603B45),
-        Palette(name: "Сирень", fur: 0xC8B5FF, shade: 0xA087E2, ink: 0x383258),
-        Palette(name: "Иней", fur: 0x94E4FF, shade: 0x5084BD, ink: 0x262744),
+        Palette(name: "Mint", fur: 0x87E8CA, shade: 0x45C3AC, ink: 0x17454D),
+        Palette(name: "Peach", fur: 0xFFBD91, shade: 0xED896F, ink: 0x603B45),
+        Palette(name: "Lilac", fur: 0xC8B5FF, shade: 0xA087E2, ink: 0x383258),
+        Palette(name: "Frost", fur: 0x94E4FF, shade: 0x5084BD, ink: 0x262744),
         Palette(name: "Femme Soule", fur: 0xFFE9E8, shade: 0x353342, ink: 0x241D2C)
     ]
 }

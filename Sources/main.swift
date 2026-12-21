@@ -226,7 +226,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         for palette in Palette.all { card(palette.name,palette,nil) }
         for url in SkinSheet.files() {
-            autoreleasepool { card(url.deletingPathExtension().lastPathComponent,nil,SkinSheet(url),url) }
+            autoreleasepool { card(url.hasDirectoryPath ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent,nil,SkinSheet(url),url) }
         }
     }
 

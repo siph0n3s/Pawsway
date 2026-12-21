@@ -1,6 +1,6 @@
 Pawsway for Windows 11
 
-Extract all files to a writable folder. Double-click Start.cmd to build with
+Extract all files to a writable folder. Keep Skins beside Start.cmd. Double-click Start.cmd to build with
 the .NET Framework 4.8 compiler, check all five characters and start the app.
 For later launches, open Pawsway.exe. Movement stays on the primary monitor.
 
@@ -8,9 +8,16 @@ Right-click the tray icon or press Alt + Shift + 3. Open Персонаж (Chara
 and click a thumbnail to switch. The selection persists across launches.
 
 Choose Открыть папку Skins… to create and open Skins beside Pawsway.exe.
-Copy skin0.png into Skins, rename the copy and edit it. Reopen settings to
-refresh. Use a 2592 x 4320 transparent PNG with 18 columns and 30 rows of
-144 x 144 frames. Leave all 14 original PNGs in place for future builds.
+The built-in folders are Mint, Peach, Lilac, Frost and FemmeSoule.
+Copy Mint to Skins\Blueberry and edit the copy. Keep all eight files
+and their original sizes. Each PNG has 12 columns of 144 x 144 frames.
+
+Idle.png    Run.png      Sleep.png    Sit.png
+Dance.png   Drink.png    Grabbed.png  Carry.png
+
+Reopen settings and click the preview to load your skin. Older single-sheet
+2592 x 4320 PNGs also work directly in Skins. FemmeSoule has a separate
+ten-file format. Run Start.cmd again after editing any built-in skin.
 
 Hold Alt + Shift and press a top-row key or arrow.
 
@@ -31,7 +38,7 @@ Move the mouse, click or press Esc to interrupt a cursor chase.
 Hiding stops animation updates. Choose Выйти из Pawsway to quit.
 
 To update, quit first, extract the new version into a fresh folder and
-run Start.cmd again. Copy your personal Skins folder to the new location.
+run Start.cmd again. Copy only your custom folders and PNGs into the new Skins folder.
 Settings remain under HKCU\Software\Mintuuu for compatibility.
 
 If startup fails, check Pawsway-build.log beside Start.cmd and open

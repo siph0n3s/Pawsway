@@ -21,7 +21,7 @@ Click the paw in the menu bar or press **Control + Option + 3** to open settings
 
 ### Windows 11
 
-Download and extract the repository, open the [Windows](Windows) folder and double-click **Start.cmd**. Keep all 14 PNG files together with the source and launcher. The script uses the .NET Framework compiler to build Pawsway.exe, checks the embedded skins and launches the app. After that, open **Pawsway.exe** directly.
+Download and extract the repository, open the [Windows](Windows) folder and double-click **Start.cmd**. Keep the [Skins](Windows/Skins) folder beside the source and launcher. The script uses the .NET Framework compiler to build Pawsway.exe, checks the embedded skins and launches the app. After that, open **Pawsway.exe** directly.
 
 Right-click the tray icon or press **Alt + Shift + 3** to open settings. Pawsway uses the primary monitor on Windows. See the [Windows guide](Windows/README.txt) for updates and troubleshooting.
 
@@ -29,26 +29,30 @@ Right-click the tray icon or press **Alt + Shift + 3** to open settings. Pawsway
 
 The menus are in Russian. On Mac, click a preview in settings. On Windows, open **Персонаж** (Character) and click a preview. The character changes immediately and Pawsway remembers your choice.
 
-The five built-in characters are Mint (Мята), Peach (Персик), Lilac (Сирень), Frost (Иней) and Femme Soule. Selecting Frost starts a four-second dance followed by a water break. Select Frost again to replay it.
+The five built-in characters are Mint, Peach, Lilac, Frost and Femme Soule. Selecting Frost starts a four-second dance followed by a water break. Select Frost again to replay it.
 
 ### Add a custom skin
 
 1. Choose **Открыть папку Skins…** (Open Skins folder). This creates a folder beside Pawsway.app or Pawsway.exe.
-2. Copy [skin0.png](Windows/skin0.png) into that folder, give the copy a unique name and edit it. Keep the original files in Windows intact.
-3. Reopen settings to refresh the previews. Click the new skin to try it. Select it again after editing to reload the file.
+2. Copy the entire [Mint folder](Windows/Skins/Mint) into Skins under a new name, such as `Blueberry`. Keep the action filenames unchanged.
+3. Edit the PNGs, then reopen settings and click your character. Select it again after editing to reload the files.
 
-Each custom skin is one transparent **2592 × 4320 PNG** containing 18 columns and 30 rows of 144 × 144 pixel frames. Read across each row from the top left. The first frame supplies the thumbnail. Files with the wrong dimensions are disabled. The separate Femme Soule pages use a different format.
+Each folder represents one character. Each transparent PNG contains a single action, with 12 frames per row. Frames measure 144 × 144 pixels and run from left to right, starting at the top left. The first frame of `Idle.png` supplies the thumbnail.
 
-| Animation | Frame count | Zero-based slots |
+| File | Frames | Image size |
 | --- | ---: | --- |
-| Idle | 24 | 0–23 |
-| Run | 48 | 24–71 |
-| Sleep | 24 | 72–95 |
-| Sit | 24 | 96–119 |
-| Dance | 60 | 120–179 |
-| Drink | 192 | 180–371 |
-| Grab / struggle | 120 | 372–491 |
-| Carry | 48 | 492–539 |
+| Idle.png | 24 | 1728 × 288 |
+| Run.png | 48 | 1728 × 576 |
+| Sleep.png | 24 | 1728 × 288 |
+| Sit.png | 24 | 1728 × 288 |
+| Dance.png | 60 | 1728 × 720 |
+| Drink.png | 192 | 1728 × 2304 |
+| Grabbed.png | 120 | 1728 × 1440 |
+| Carry.png | 48 | 1728 × 576 |
+
+Mint, Peach, Lilac and Frost use this layout. The built-in [FemmeSoule](Windows/Skins/FemmeSoule) has a dedicated layout with 144 frames per file and two additional actions, `ExtraA.png` and `ExtraB.png`. For custom folders, use the eight-file layout above. Older 2592 × 4320 single-sheet PNGs still work directly inside Skins.
+
+Windows embeds the five built-in folders when you run Start.cmd. Rebuild after editing built-in artwork. Custom skins load directly from disk.
 
 ## Keyboard shortcuts
 
@@ -81,10 +85,10 @@ After building on macOS, run the checks from the repository root. Export only wh
 ```sh
 .build/Pawsway --test
 .build/Pawsway --export
-zip -j Pawsway-Windows11.zip Windows/Start.cmd Windows/Pawsway.cs Windows/skin*.png Windows/README.txt
+./package-windows.sh
 ```
 
-New animations use `animationFrameCount` in [Export.swift](Sources/Export.swift), exactly 144 frames per loop or completed action. Femme Soule uses ten 12 × 12 sheets, from skin4.png through skin4-9.png. Windows caches the current and previous pages. The four original single-sheet skins retain the 540-frame layout above.
+New animations use `animationFrameCount` in [Export.swift](Sources/Export.swift), exactly 144 frames per loop or completed action. Windows caches the current and previous action for built-in skins. The packaging script preserves the folder hierarchy and includes only the five built-in skins.
 
 Playback follows the display during active movement, with up to 120 Hz during dragging on supported Macs. Idle and sleep updates drop to about 20 and 12 per second respectively.
 

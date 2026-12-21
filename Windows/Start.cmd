@@ -12,26 +12,30 @@ if not exist "%FX%\csc.exe" (
   echo Microsoft .NET Framework 4.8 compiler is required.
   goto failed
 )
-for %%I in (Pawsway.cs skin0.png skin1.png skin2.png skin3.png skin4.png skin4-1.png skin4-2.png skin4-3.png skin4-4.png skin4-5.png skin4-6.png skin4-7.png skin4-8.png skin4-9.png) do (
-  if not exist "%%I" (
-    echo Missing %%I. Extract the entire ZIP to a new folder without renaming files.
-    goto failed
+setlocal EnableDelayedExpansion
+set "assets="
+for %%S in (Mint Peach Lilac Frost FemmeSoule) do (
+  set "actions=Idle Run Sleep Sit Dance Drink Grabbed Carry"
+  if "%%S"=="FemmeSoule" set "actions=!actions! ExtraA ExtraB"
+  for %%A in (!actions!) do (
+    if not exist "Skins\%%S\%%A.png" (
+      echo Missing Skins\%%S\%%A.png. Extract the entire ZIP first.
+      goto failed
+    )
+    set "assets=!assets! /resource:Skins\%%S\%%A.png,%%S.%%A.png"
   )
 )
 "%FX%\csc.exe" /nologo /target:winexe /codepage:65001 /optimize+ /out:Pawsway.exe ^
  /reference:"%FX%\WPF\WindowsBase.dll" /reference:"%FX%\WPF\PresentationCore.dll" ^
  /reference:"%FX%\WPF\PresentationFramework.dll" /reference:System.Xaml.dll ^
  /reference:System.Windows.Forms.dll /reference:System.Drawing.dll ^
- /resource:skin0.png,skin0.png /resource:skin1.png,skin1.png /resource:skin2.png,skin2.png ^
- /resource:skin3.png,skin3.png /resource:skin4.png,skin4.png ^
- /resource:skin4-1.png,skin4-1.png  /resource:skin4-2.png,skin4-2.png  /resource:skin4-3.png,skin4-3.png ^
- /resource:skin4-4.png,skin4-4.png  /resource:skin4-5.png,skin4-5.png  /resource:skin4-6.png,skin4-6.png ^
- /resource:skin4-7.png,skin4-7.png  /resource:skin4-8.png,skin4-8.png  /resource:skin4-9.png,skin4-9.png Pawsway.cs > Pawsway-build.log 2>&1
+ !assets! Pawsway.cs > Pawsway-build.log 2>&1
 if errorlevel 1 (
   type Pawsway-build.log
   echo Build failed. Close Pawsway first. See Pawsway-build.log in this folder.
   goto failed
 )
+endlocal
 echo [2/3] Checking all five embedded skins...
 start "" /wait "%CD%\Pawsway.exe" --check
 if errorlevel 1 (

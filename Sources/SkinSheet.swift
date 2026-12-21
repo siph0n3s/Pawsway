@@ -1,30 +1,45 @@
 import AppKit
 import ImageIO
 
-// Optional sheets use the single-file layout produced by --export.
+// Custom skins use action folders or the original single-sheet format.
 struct SkinSheet {
     static let folder = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("Skins")
     static let clips = Array(animationClips.prefix(8))
     static let offsets = clips.reduce(into:[0]) { $0.append($0.last! + legacyCounts[$1]!) }
     let url: URL
-    let image: CGImage
+    let pages: [CGImage]
 
     static func files(in directory: URL = folder) -> [URL] {
         let files = try? FileManager.default.contentsOfDirectory(at:directory,includingPropertiesForKeys:nil,options:.skipsHiddenFiles)
-        return (files ?? []).filter { $0.pathExtension.lowercased() == "png" }
+        return (files ?? []).filter { $0.hasDirectoryPath || $0.pathExtension.lowercased() == "png" }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 
     init?(_ url: URL) {
+        self.url = url
+        if url.hasDirectoryPath {
+            var images: [CGImage] = []
+            for (i,mode) in Self.clips.enumerated() {
+                let file = url.appendingPathComponent(clipFiles[i]+".png")
+                guard let page = Self.read(file,columns:sheetColumns,count:legacyCounts[mode]!) else { return nil }
+                images.append(page)
+            }
+            pages = images
+        } else {
+            guard let page = Self.read(url,columns:18,count:Self.offsets.last!) else { return nil }
+            pages = [page]
+        }
+    }
+
+    static func read(_ url:URL,columns:Int,count:Int) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL,nil),
               CGImageSourceGetType(source) as String? == "public.png",
               let properties = CGImageSourceCopyPropertiesAtIndex(source,0,nil) as? [CFString:Any],
-              properties[kCGImagePropertyPixelWidth] as? Int == 2592,
-              properties[kCGImagePropertyPixelHeight] as? Int == 4320,
+              properties[kCGImagePropertyPixelWidth] as? Int == columns*tileSize,
+              properties[kCGImagePropertyPixelHeight] as? Int == ((count+columns-1)/columns)*tileSize,
               let image = CGImageSourceCreateImageAtIndex(source,0,
                   [kCGImageSourceShouldCacheImmediately:true] as CFDictionary) else { return nil }
-        self.url = url
-        self.image = image
+        return image
     }
 
     static func slot(_ m: Motion) -> Int {
@@ -41,8 +56,12 @@ struct SkinSheet {
     }
 
     func draw(_ m: Motion, in c: CGContext) {
-        let index = Self.slot(m)
-        guard let frame = image.cropping(to:CGRect(x:index%18*144,y:index/18*144,width:144,height:144)) else { return }
+        let slot = Self.slot(m)
+        let page = pages.count == 1 ? 0 : Self.offsets.lastIndex(where:{ $0 <= slot })!
+        let columns = pages.count == 1 ? 18 : sheetColumns
+        let index = slot-Self.offsets[page]
+        let rect = CGRect(x:index%columns*tileSize,y:index/columns*tileSize,width:tileSize,height:tileSize)
+        guard let frame = pages[page].cropping(to:rect) else { return }
         c.saveGState()
         c.translateBy(x:60,y:60)
         c.rotate(by:m.tilt)

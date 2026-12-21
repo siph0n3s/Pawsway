@@ -48,40 +48,38 @@ extension Motion {
     }
 }
 
-private func writeSheet(_ clips:[Motion.Mode], palette:Palette, name:String, columns:Int) throws {
-    let tile = 144
-    let counts = clips.map { palette.isFemme ? animationFrameCount : legacyCounts[$0] ?? animationFrameCount }
-    let rows = (counts.reduce(0,+)+columns-1)/columns
+let skinFolders = ["Mint","Peach","Lilac","Frost","FemmeSoule"]
+let clipFiles = ["Idle","Run","Sleep","Sit","Dance","Drink","Grabbed","Carry","ExtraA","ExtraB"]
+let sheetColumns = 12
+let tileSize = 144
+
+private func writeSheet(_ mode:Motion.Mode, palette:Palette, url:URL) throws {
+    let count = palette.isFemme ? animationFrameCount : legacyCounts[mode] ?? animationFrameCount
+    let rows = (count+sheetColumns-1)/sheetColumns
+    let tile = tileSize
     try autoreleasepool {
-        let c = CGContext(data:nil,width:tile*columns,height:tile*rows,bitsPerComponent:8,bytesPerRow:0,
+        let c = CGContext(data:nil,width:tile*sheetColumns,height:tile*rows,bitsPerComponent:8,bytesPerRow:0,
             space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
-        var slot = 0
-        for (mode,count) in zip(clips,counts) {
-            for i in 0..<count {
-                let m = sampleMotion(mode,frame:i,count:count)
-                c.saveGState()
-                c.translateBy(x:CGFloat(slot%columns*tile),y:CGFloat((rows-1-slot/columns)*tile))
-                c.clip(to:CGRect(x:0,y:0,width:tile,height:tile))
-                c.scaleBy(x:CGFloat(tile)/120,y:CGFloat(tile)/120)
-                drawCharacter(m,palette,in:c)
-                c.restoreGState()
-                slot += 1
-            }
+        for i in 0..<count {
+            let m = sampleMotion(mode,frame:i,count:count)
+            c.saveGState()
+            c.translateBy(x:CGFloat(i%sheetColumns*tile),y:CGFloat((rows-1-i/sheetColumns)*tile))
+            c.clip(to:CGRect(x:0,y:0,width:tile,height:tile))
+            c.scaleBy(x:CGFloat(tile)/120,y:CGFloat(tile)/120)
+            drawCharacter(m,palette,in:c)
+            c.restoreGState()
         }
         let png = NSBitmapImageRep(cgImage:c.makeImage()!).representation(using:.png,properties:[:])!
-        try png.write(to:URL(fileURLWithPath:"Windows/\(name).png"))
+        try png.write(to:url,options:.atomic)
     }
 }
 
 func exportFrames() throws {
     for (index,palette) in Palette.all.enumerated() {
-        let name = "skin\(index)"
-        if palette.isFemme {
-            for (clip,mode) in animationClips.enumerated() {
-                try writeSheet([mode],palette:palette,name:clip == 0 ? name : "\(name)-\(clip)",columns:12)
-            }
-        } else {
-            try writeSheet(Array(animationClips.prefix(8)),palette:palette,name:name,columns:18)
+        let folder = URL(fileURLWithPath:"Windows/Skins").appendingPathComponent(skinFolders[index])
+        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        for (i,mode) in animationClips.enumerated() where palette.isFemme || legacyCounts[mode] != nil {
+            try writeSheet(mode,palette:palette,url:folder.appendingPathComponent(clipFiles[i]+".png"))
         }
     }
 }

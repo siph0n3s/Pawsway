@@ -8,7 +8,12 @@ Pawsway.app/
 Windows/Pawsway.exe
 Pawsway-Windows11.zip
 Windows/*.log
-Skins/
-Windows/Skins/
+/Skins/
+/Windows/Skins/*
+!/Windows/Skins/Mint/
+!/Windows/Skins/Peach/
+!/Windows/Skins/Lilac/
+!/Windows/Skins/Frost/
+!/Windows/Skins/FemmeSoule/
 *.bundle
 .idea/

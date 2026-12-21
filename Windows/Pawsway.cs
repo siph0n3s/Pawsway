@@ -24,7 +24,8 @@ sealed class Pawsway : Window
     double DrinkDuration { get { return femme ? 4.8 : 8; } }
     int page, previousPage = -1;
     BitmapSource previousAtlas;
-    static readonly string[] SkinNames = { "Мята", "Персик", "Сирень", "Иней", "Femme Soule" };
+    static readonly string[] SkinNames = { "Mint", "Peach", "Lilac", "Frost", "Femme Soule" };
+    static readonly string[] SkinFolders = { "Mint", "Peach", "Lilac", "Frost", "FemmeSoule" };
     const int FemmeIndex = 4;
     const int LastShortcut = 13;
     readonly Forms.ToolStripMenuItem skinMenu = new Forms.ToolStripMenuItem("Персонаж");
@@ -259,9 +260,9 @@ sealed class Pawsway : Window
                 for (int i=0; i<SkinNames.Length; i++) {
                     window.Preview(i,null).Dispose();
                     window.LoadSkin(i);
-                    if (i == FemmeIndex) {
-                        for (int k=0; k<ClipCount; k++) window.DrawFrame((k+1)*FramesPerClip-1);
-                    } else window.DrawFrame(window.frameCount-1);
+                    int clips = i == FemmeIndex ? ClipCount : LegacyCounts.Length;
+                    for (int k=0; k<clips; k++)
+                        window.DrawFrame(k,Frames(i,k)-1);
                 }
                 window.Close();
                 return 0;
@@ -395,8 +396,10 @@ sealed class Pawsway : Window
     {
         try {
             if (Directory.Exists(SkinFolder)) {
-                var files = Array.FindAll(Directory.GetFiles(SkinFolder),
-                    f => String.Equals(Path.GetExtension(f),".png",StringComparison.OrdinalIgnoreCase));
+                var files = Array.FindAll(Directory.GetFileSystemEntries(SkinFolder), f =>
+                    Directory.Exists(f)
+                        ? !Array.Exists(SkinFolders, name => String.Equals(name,Path.GetFileName(f),StringComparison.OrdinalIgnoreCase))
+                        : String.Equals(Path.GetExtension(f),".png",StringComparison.OrdinalIgnoreCase));
                 Array.Sort(files,StringComparer.OrdinalIgnoreCase);
                 return files;
             }
@@ -404,21 +407,28 @@ sealed class Pawsway : Window
         return new string[0];
     }
 
-    Stream OpenSheet(int index, int clip, string file)
+    static int Frames(int index,int clip)
     {
-        if (file != null) return File.OpenRead(file);
-        string resource = clip > 0 ? "skin4-"+clip+".png" : "skin"+resourceOrder[index]+".png";
+        return index == FemmeIndex ? FramesPerClip : LegacyCounts[clip];
+    }
+
+    static Stream OpenSheet(int index,int clip,string file)
+    {
+        string name = ((Mode)clip).ToString()+".png";
+        if (file != null) return File.OpenRead(Directory.Exists(file) ? Path.Combine(file,name) : file);
+        string resource = SkinFolders[index]+"."+name;
         var stream = typeof(Pawsway).Assembly.GetManifestResourceStream(resource);
         if (stream == null) throw new FileNotFoundException(resource);
         return stream;
     }
 
-    static void ValidateSheet(BitmapSource sheet, int index)
+    static void ValidateSheet(BitmapSource sheet,int index,int clip,string file)
     {
-        int width = (index == FemmeIndex ? PageColumns : Columns)*Side;
-        int height = index == FemmeIndex ? PageColumns*Side : 30*Side;
+        bool legacy = file != null && !Directory.Exists(file);
+        int width = (legacy ? Columns : PageColumns)*Side;
+        int height = (legacy ? 30 : (Frames(index,clip)+PageColumns-1)/PageColumns)*Side;
         if (sheet.PixelWidth != width || sheet.PixelHeight != height)
-            throw new InvalidDataException("Ожидается PNG "+width+" × "+height);
+            throw new InvalidDataException(((Mode)clip)+": PNG "+width+" × "+height);
     }
 
     // Only copy the first tile. The menu must not retain a full atlas or lock a file.
@@ -426,7 +436,7 @@ sealed class Pawsway : Window
     {
         using (var stream = OpenSheet(index,0,file)) {
             var frame = new PngBitmapDecoder(stream,BitmapCreateOptions.None,BitmapCacheOption.OnDemand).Frames[0];
-            ValidateSheet(frame,index);
+            ValidateSheet(frame,index,0,file);
             var crop = new CroppedBitmap(frame,new Int32Rect(0,0,Side,Side));
             var source = new FormatConvertedBitmap(crop,PixelFormats.Pbgra32,null,0);
             var format = System.Drawing.Imaging.PixelFormat.Format32bppPArgb;
@@ -518,32 +528,10 @@ sealed class Pawsway : Window
         return true;
     }
 
-    // Older installations sometimes swapped skin4.png with a standard sheet.
-    // Identify the square sheet from IHDR without decoding all five on startup.
-    readonly int[] resourceOrder = MapSheets();
-    static int[] MapSheets()
-    {
-        var order = new int[SkinNames.Length];
-        int square = -1;
-        for (int i=0; i<order.Length; i++) {
-            order[i] = i;
-            using (var stream = typeof(Pawsway).Assembly.GetManifestResourceStream("skin"+i+".png")) {
-                if (stream == null) continue;
-                var header = new byte[24];
-                if (stream.Read(header,0,24) != 24) continue;
-                int height = (header[20]<<24) | (header[21]<<16) | (header[22]<<8) | header[23];
-                if (height == Side*PageColumns) square = i;
-            }
-        }
-        if (square >= 0 && square != FemmeIndex) {
-            order[FemmeIndex] = square;
-            order[square] = FemmeIndex;
-            Log("Femme Soule: skin"+square+".png <-> skin4.png");
-        }
-        return order;
-    }
-
-    int frameCount;
+    // Built-ins stream from the executable. Keep custom pages in memory so
+    // replacing a folder during playback cannot interrupt the active skin.
+    BitmapSource[] customPages;
+    int atlasSkin;
     bool paged;
     BitmapSource ReadSheet(int index,int clip,string file = null)
     {
@@ -551,7 +539,7 @@ sealed class Pawsway : Window
         using (var stream = OpenSheet(index,clip,file)) {
             var decoder = new PngBitmapDecoder(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
             sheet = decoder.Frames[0];
-            ValidateSheet(sheet,index);
+            ValidateSheet(sheet,index,clip,file);
             sheet.Freeze();
         }
         BitmapSource source = sheet;
@@ -565,11 +553,13 @@ sealed class Pawsway : Window
     void LoadSkin(int index,string file = null)
     {
         const int side = Side;
-        int total = 0;
-        bool split = index == FemmeIndex;
-        int clips = split ? ClipCount : LegacyCounts.Length;
-        for (int i=0; i<clips; i++) total += split ? FramesPerClip : LegacyCounts[i];
         var source = ReadSheet(index,0,file);
+        BitmapSource[] pages = null;
+        if (file != null && Directory.Exists(file)) {
+            pages = new BitmapSource[LegacyCounts.Length];
+            pages[0] = source;
+            for (int i=1; i<pages.Length; i++) pages[i] = ReadSheet(index,i,file);
+        }
         var image = new WriteableBitmap(side,side,96,96,PixelFormats.Pbgra32,null);
         var buffer = new byte[side*side*4];
         var first = new Int32Rect(0,0,side,side);
@@ -577,10 +567,11 @@ sealed class Pawsway : Window
         image.WritePixels(first,buffer,side*4,0);
         pet.Source = image;
         tile = side;
-        frameCount = total;
-        for (int i=1; i<clips; i++)
-            offsets[i] = offsets[i-1]+(split ? FramesPerClip : LegacyCounts[i-1]);
-        paged = split;
+        atlasSkin = index;
+        customPages = pages;
+        paged = file == null || pages != null;
+        for (int i=1; i<LegacyCounts.Length; i++)
+            offsets[i] = offsets[i-1]+LegacyCounts[i-1];
         previousPage = -1;
         previousAtlas = null;
         page = 0;
@@ -591,27 +582,23 @@ sealed class Pawsway : Window
     }
 
     // Reuse one texture and one transfer buffer. No WPF image per pose.
-    void DrawFrame(int index)
+    void DrawFrame(int clip,int frame)
     {
-        if (index == displayed) return;
-        int slot = index, columns = Columns;
-        if (paged) {
-            int next = index / FramesPerClip;
-            if (page != next) {
-                // Cache only the active sequence and its immediate predecessor.
-                var nextAtlas = next == previousPage ? previousAtlas : ReadSheet(FemmeIndex,next);
-                previousAtlas = atlas;
-                previousPage = page;
-                atlas = nextAtlas;
-                page = next;
-            }
-            slot %= FramesPerClip;
-            columns = PageColumns;
+        int slot = paged ? frame : offsets[clip]+frame;
+        if (slot == displayed && (!paged || page == clip)) return;
+        int columns = paged ? PageColumns : Columns;
+        if (paged && page != clip) {
+            var nextAtlas = customPages != null ? customPages[clip] :
+                (clip == previousPage ? previousAtlas : ReadSheet(atlasSkin,clip));
+            previousAtlas = atlas;
+            previousPage = page;
+            atlas = nextAtlas;
+            page = clip;
         }
         var source = new Int32Rect(slot%columns*tile,slot/columns*tile,tile,tile);
         atlas.CopyPixels(source,pixels,tile*4,0);
         sprite.WritePixels(new Int32Rect(0,0,tile,tile),pixels,tile*4,0);
-        displayed = index;
+        displayed = slot;
     }
 
     void Rest()
@@ -659,9 +646,9 @@ sealed class Pawsway : Window
             case Mode.Drink: progress = (DrinkDuration-remaining)/DrinkDuration; break;
             default: progress = now*(mode == Mode.Sleep ? 2 : 3)/(2*Math.PI) % 1; break;
         }
-        int count = femme ? FramesPerClip : LegacyCounts[clip];
+        int count = Frames(atlasSkin,clip);
         int frame = Math.Min(count-1,Math.Max(0,(int)(progress*count)));
-        DrawFrame(offsets[clip]+frame);
+        DrawFrame(clip,frame);
     }
 
     void Advance(double dt, Point cursor)
