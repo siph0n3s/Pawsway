@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -263,13 +265,13 @@ sealed partial class Pawsway : Window
             var window = new Pawsway(check);
             if (check) {
                 for (int i=0; i<SkinNames.Length; i++) {
-                    window.Preview(i,null).Dispose();
                     window.LoadSkin(i);
                     window.DrawFrame((int)Mode.Dangle,FramesPerClip-1);
                     int clips = i == FemmeIndex ? ClipCount : LegacyCounts.Length;
                     for (int k=0; k<clips; k++)
                         window.DrawFrame(k,Frames(i,k)-1);
                 }
+                window.CheckSkinMenu();
                 window.CheckBehavior();
                 window.CheckDesktop();
                 window.Close();
@@ -339,8 +341,12 @@ sealed partial class Pawsway : Window
         menu.Items.Add(skinMenu);
         menu.Items.Add(stateMenu);
         DesktopMenu();
-        menu.Opening += delegate { CancelChase(); ShowState(); RefreshSkins(); };
-        skinMenu.DropDown.ImageScalingSize = new System.Drawing.Size(48,48);
+        menu.Opening += delegate { CancelChase(); };
+        stateMenu.DropDownOpening += delegate { ShowState(); };
+        ShowState();
+        InitializeSkinMenu();
+        ContentRendered += delegate { RefreshSkins(); };
+        skinMenu.DropDownOpening += delegate { RefreshSkins(); };
         menu.Items.Add("Открыть папку Skins…",null,delegate {
             try {
                 Directory.CreateDirectory(SkinFolder);
@@ -376,7 +382,7 @@ sealed partial class Pawsway : Window
             SaveBond();
             for (int i=1; i<=LastShortcut; i++) UnregisterHotKey(handle,i);
         };
-        Closed += delegate { StopClock(); tray.Dispose(); menu.Dispose(); };
+        Closed += delegate { StopClock(); tray.Dispose(); DisposeSkinMenu(); menu.Dispose(); };
 
         Rect area = WorkRect(Forms.Screen.PrimaryScreen);
         px = area.Left + (area.Width - Width)/2;
@@ -451,7 +457,7 @@ sealed partial class Pawsway : Window
     }
 
     // Only copy the first tile. The menu must not retain a full atlas or lock a file.
-    System.Drawing.Bitmap Preview(int index, string file)
+    static System.Drawing.Bitmap Preview(int index, string file)
     {
         using (var stream = OpenSheet(index,0,file)) {
             var frame = new PngBitmapDecoder(stream,BitmapCreateOptions.None,BitmapCacheOption.OnDemand).Frames[0];
@@ -469,35 +475,181 @@ sealed partial class Pawsway : Window
         }
     }
 
-    void AddSkin(int index, string file)
+    // Built-in rows stay in the menu for the lifetime of the app. Custom rows
+    // are keyed by their full path. Only the UI thread owns the menu controls.
+    readonly List<Forms.ToolStripMenuItem> builtins = new List<Forms.ToolStripMenuItem>();
+    readonly Dictionary<string,Forms.ToolStripMenuItem> customRows =
+        new Dictionary<string,Forms.ToolStripMenuItem>();
+    bool refreshing, refreshAgain, previewsReady, menuClosed;
+
+    Forms.ToolStripMenuItem SkinItem(int index, string file)
     {
         string title = file == null ? SkinNames[index] : Path.GetFileName(file);
         var item = new Forms.ToolStripMenuItem(title.Replace("&","&&"));
         item.ImageScaling = Forms.ToolStripItemImageScaling.None;
         item.Checked = currentSkin == index && currentFile == file;
-        try {
-            item.Image = Preview(index,file);
-            item.Click += delegate { SelectSkin(index,false,file); };
-        } catch (Exception) {
-            item.Enabled = false;
-            item.Text += "  ·  неверный PNG";
-        }
-        skinMenu.DropDownItems.Add(item);
+        item.Click += delegate { SelectSkin(index,false,file); };
+        return item;
     }
 
-    void RefreshSkins()
+    void InitializeSkinMenu()
     {
-        var items = skinMenu.DropDownItems;
-        while (items.Count > 0) {
-            var item = items[0];
-            items.RemoveAt(0);
-            if (item.Image != null) item.Image.Dispose();
-            item.Dispose();
+        skinMenu.DropDown.ImageScalingSize = new System.Drawing.Size(48,48);
+        for (int i=0; i<SkinNames.Length; i++) {
+            var row = SkinItem(i,null);
+            builtins.Add(row);
+            skinMenu.DropDownItems.Add(row);
         }
-        for (int i=0; i<SkinNames.Length; i++) AddSkin(i,null);
-        string[] files = SkinFiles();
-        if (files.Length > 0) items.Add(new Forms.ToolStripSeparator());
-        foreach (string file in files) AddSkin(SkinNames.Length,file);
+    }
+
+    void MarkSkin(int index,string file,bool selected)
+    {
+        Forms.ToolStripMenuItem row;
+        if (file != null) {
+            if (customRows.TryGetValue(file,out row)) row.Checked = selected;
+        } else if (index >= 0 && index < builtins.Count) builtins[index].Checked = selected;
+    }
+
+    // Only Idle.png (or the legacy single sheet) affects the thumbnail.
+    struct FileStamp {
+        public long Modified, Length;
+        public static FileStamp Read(string path)
+        {
+            try {
+                var info = new FileInfo(Directory.Exists(path) ? Path.Combine(path,"Idle.png") : path);
+                return new FileStamp { Modified=info.LastWriteTimeUtc.Ticks, Length=info.Length };
+            } catch (IOException) { return new FileStamp(); }
+            catch (UnauthorizedAccessException) { return new FileStamp(); }
+        }
+    }
+
+    sealed class PreviewBatch {
+        public readonly Dictionary<string,FileStamp> Stamps = new Dictionary<string,FileStamp>();
+        public readonly Dictionary<string,System.Drawing.Bitmap> Changed = new Dictionary<string,System.Drawing.Bitmap>();
+        public string[] Files;
+
+        public void Decode(int index,string file)
+        {
+            string key = file ?? SkinFolders[index];
+            try { Changed[key] = Preview(index,file); }
+            catch (Exception) { Changed[key] = null; }
+        }
+
+        public void Apply(Forms.ToolStripMenuItem row,string key,string title)
+        {
+            System.Drawing.Bitmap image;
+            if (!Changed.TryGetValue(key,out image)) return;
+            var old = row.Image;
+            row.Image = image;
+            if (old != null) old.Dispose();
+            row.Enabled = image != null;
+            row.Text = title.Replace("&","&&")+(image == null ? "  ·  неверный PNG" : "");
+        }
+    }
+
+    Dictionary<string,FileStamp> stamps = new Dictionary<string,FileStamp>();
+    static PreviewBatch ReadPreviews(string[] files, bool includeBuiltins, Dictionary<string,FileStamp> previous)
+    {
+        var batch = new PreviewBatch { Files=files };
+        if (includeBuiltins)
+            for (int i=0; i<SkinNames.Length; i++) batch.Decode(i,null);
+        foreach (string file in files) {
+            FileStamp old, stamp = FileStamp.Read(file);
+            batch.Stamps[file] = stamp;
+            if (!previous.TryGetValue(file,out old) || old.Modified != stamp.Modified || old.Length != stamp.Length)
+                batch.Decode(SkinNames.Length,file);
+        }
+        return batch;
+    }
+
+    async void RefreshSkins()
+    {
+        if (refreshing) { refreshAgain = true; return; }
+        refreshing = true;
+        try {
+            do {
+                refreshAgain = false;
+                var previous = stamps;
+                bool includeBuiltins = !previewsReady;
+                var batch = await Task.Run(() => ReadPreviews(SkinFiles(),includeBuiltins,previous));
+                if (menuClosed) {
+                    foreach (var image in batch.Changed.Values) if (image != null) image.Dispose();
+                    return;
+                }
+                ApplyPreviews(batch);
+            } while (refreshAgain);
+        } catch (Exception ex) { Log(ex.ToString()); }
+        finally { refreshing = false; }
+    }
+
+    void ApplyPreviews(PreviewBatch batch)
+    {
+        if (batch.Changed.Count == 0 && stamps.Count == batch.Files.Length) return;
+        var items = skinMenu.DropDownItems;
+        skinMenu.DropDown.SuspendLayout();
+        try {
+            if (!previewsReady) {
+                for (int i=0; i<builtins.Count; i++)
+                    batch.Apply(builtins[i],SkinFolders[i],SkinNames[i]);
+                previewsReady = true;
+            }
+            foreach (string path in stamps.Keys) {
+                if (batch.Stamps.ContainsKey(path)) continue;
+                var row = customRows[path];
+                customRows.Remove(path);
+                items.Remove(row);
+                if (row.Image != null) row.Image.Dispose();
+                row.Dispose();
+            }
+            if (batch.Files.Length == 0 && items.Count > builtins.Count) {
+                var separator = items[builtins.Count];
+                items.Remove(separator);
+                separator.Dispose();
+            }
+            if (batch.Files.Length > 0 && items.Count == builtins.Count)
+                items.Add(new Forms.ToolStripSeparator());
+            int position = builtins.Count+1;
+            foreach (string file in batch.Files) {
+                Forms.ToolStripMenuItem row;
+                if (!customRows.TryGetValue(file,out row)) {
+                    row = SkinItem(SkinNames.Length,file);
+                    customRows.Add(file,row);
+                    items.Insert(position,row);
+                }
+                batch.Apply(row,file,Path.GetFileName(file));
+                position++;
+            }
+            stamps = batch.Stamps;
+        } finally { skinMenu.DropDown.ResumeLayout(); }
+    }
+
+    void DisposeSkinMenu()
+    {
+        menuClosed = true;
+        foreach (Forms.ToolStripItem row in skinMenu.DropDownItems)
+            if (row.Image != null) row.Image.Dispose();
+    }
+
+    void CheckSkinMenu()
+    {
+        InitializeSkinMenu();
+        // Exercise the worker decoder and UI handoff without touching personal skins.
+        var files = new string[0];
+        var initial = Task.Run(() => ReadPreviews(files,true,stamps)).GetAwaiter().GetResult();
+        ApplyPreviews(initial);
+        foreach (var item in builtins)
+            if (item.Image == null || item.Image.Width != 48) throw new InvalidDataException(item.Text);
+        var first = builtins[0].Image;
+        MarkSkin(0,null,true);
+        MarkSkin(0,null,false);
+        MarkSkin(FemmeIndex,null,true);
+        var repeat = ReadPreviews(files,!previewsReady,stamps);
+        if (repeat.Changed.Count != 0) throw new InvalidOperationException("Unexpected preview reload");
+        ApplyPreviews(repeat);
+        if (builtins[0].Image != first || builtins[0].Checked || !builtins[FemmeIndex].Checked)
+            throw new InvalidOperationException("Skin menu state");
+        DisposeSkinMenu();
+        skinMenu.Dispose();
     }
 
     void CycleSkin(int step)
@@ -522,11 +674,13 @@ sealed partial class Pawsway : Window
             if (!startup && !skipInvalid) MessageBox.Show("Не удалось открыть "+title+". "+ex.Message+info);
             return false;
         }
+        MarkSkin(currentSkin,currentFile,false);
         currentFile = file;
         ReleasePet();
         CancelChase();
         ResetPlan();
         currentSkin = index;
+        MarkSkin(index,file,true);
         femme = index == FemmeIndex;
         untilExtra = 0;
         nextExtra = Mode.ExtraA;
