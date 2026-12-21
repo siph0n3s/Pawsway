@@ -10,7 +10,7 @@ A desktop companion for macOS and Windows 11. Pick a character, let it wander ac
 
 ### macOS
 
-Install the Xcode Command Line Tools, then run these commands from the repository root.
+On macOS 12 or later, install the Xcode Command Line Tools, then run these commands from the repository root.
 
 ```sh
 ./build.sh
