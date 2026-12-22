@@ -8,7 +8,7 @@ for skin in Mint Peach Lilac Frost FemmeSoule; do
         files+=("Skins/$skin/$action.png")
     done
 done
-files+=(Skins/FemmeSoule/{ExtraA,ExtraB,Climb,Jump,Fall,Land,Stretch,Wave,SitDown,Rise}.png)
+files+=(Skins/FemmeSoule/{ExtraA,ExtraB,Climb,Jump,Fall,Land,Stretch,Wave,SitDown,Rise,Startle,Sulk,Listen}.png)
 archive=../Pawsway-Windows11.zip
 zip -q -FS -MM "$archive" "${files[@]}"
 unzip -tq "$archive"

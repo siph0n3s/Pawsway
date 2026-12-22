@@ -31,8 +31,10 @@ Uncheck Играть с окнами to disable automatic trips and window track
 No administrator privileges are needed.
 
 Open Состояние (State) to see energy, mood, curiosity, boredom and attachment.
-The pet manages its own rest and play. It gets tired sooner from 10 PM to
-7 AM local time. It remembers attachment between launches. Hiding pauses it.
+Each skin has its own personality and attachment. Hiding pauses the pet.
+Set sleep and night fatigue under Реакции > Расписание сна… (default 23:00
+to 06:00 local time). Ночной сон toggles both. During music the pet dances,
+listens and rests. Try a quick tap, a slow move or a fast release.
 
 Choose Открыть папку Skins… to create and open Skins beside Pawsway.exe.
 The built-in folders are Mint, Peach, Lilac, Frost and FemmeSoule.
@@ -45,7 +47,7 @@ Dance.png   Drink.png    Grabbed.png  Carry.png
 Dangle.png is optional (144 frames, 1728 x 1728). Without it the pet uses Sit.png.
 Reopen settings and click the preview to load your skin. Older single-sheet
 2592 x 4320 PNGs also work directly in Skins. FemmeSoule has a separate
-19-file format. Run Start.cmd again after editing any built-in skin.
+22-file format. Run Start.cmd again after editing any built-in skin.
 
 Hold Alt + Shift and press a top-row key or arrow.
 

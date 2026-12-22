@@ -114,14 +114,31 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var nextClockCheck = 0.0
     private var stateMenu = NSMenu()
 
+    private var bondKey: String?
+    private func saveBond() {
+        if let bondKey { defaults.set(pet.motion.mind.bond,forKey:bondKey) }
+    }
+
+    private func loadPersonality() {
+        let name = pet.sheet?.url.lastPathComponent
+        let key = "bond."+(name.map { "custom."+$0 } ?? "builtin."+pet.palette.name)
+        guard key != bondKey else { return }
+        saveBond()
+        let legacy = bondKey == nil ? defaults.object(forKey:"bond") as? Double : nil
+        bondKey = key
+        pet.motion.selectCharacter(femme:pet.palette.isFemme,changed:true)
+        var state = Temperament()
+        state.profile = name.map(Profile.custom) ?? Profile.all[Palette.all.firstIndex { $0.name == pet.palette.name } ?? 0]
+        state.bond = min(100,max(0,defaults.object(forKey:key) as? Double ?? legacy ?? 45))
+        pet.motion.mind = state
+        if legacy != nil { saveBond(); defaults.removeObject(forKey:"bond") }
+    }
+
     func applicationWillTerminate(_ notification:Notification) {
-        defaults.set(pet.motion.mind.bond,forKey:"bond")
+        saveBond()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if let bond = defaults.object(forKey:"bond") as? Double {
-            pet.motion.mind.bond = min(100,max(0,bond))
-        }
         panel.level = .floating
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -218,6 +235,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if autoHidden { autoHidden = false; showPanel() }
         pet.motion.respond(events.sample())
+        pet.motion.mind.night = events.sleepTime
         if pet.motion.cue == .birthday {
             let year = Calendar.current.component(.year,from:Date())
             if defaults.integer(forKey:"greeted") != year { defaults.set(year,forKey:"greeted") }
@@ -294,7 +312,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item("Реакции",nil,in:menu).submenu = eventsMenu()
         stateMenu = NSMenu()
         item("Состояние",nil,in:menu).submenu = stateMenu
-        pet.motion.selectCharacter(femme:pet.palette.isFemme)
+        loadPersonality()
         _ = item("Внешний вид…",#selector(editLook),in:menu)
         loadLook()
         pet.motion.speed = [70.0,140,240][choice("speed","Скорость",["Медленно","Обычно","Быстро"],1)]
@@ -309,6 +327,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         let mind = pet.motion.mind
         stateMenu.removeAllItems()
+        stateMenu.addItem(withTitle:mind.profile.name,action:nil,keyEquivalent:"")
         for (label,value) in [("Энергия",mind.energy),("Настроение",mind.mood),("Любопытство",mind.curiosity),
                               ("Скука",mind.boredom),("Привязанность",mind.bond)] {
             stateMenu.addItem(withTitle:"\(label)    \(Int(value.rounded()))%",action:nil,keyEquivalent:"")
@@ -416,9 +435,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
             pet.motion.cancelChase()
         }
         if now >= nextClockCheck {
-            let hour = Calendar.current.component(.hour,from:Date())
-            pet.motion.mind.night = hour < 7 || hour >= 22
-            defaults.set(pet.motion.mind.bond,forKey:"bond")
+            saveBond()
             nextClockCheck = now+60
         }
         if elapsed > 0.2 { pet.motion.previousCursor = nil }

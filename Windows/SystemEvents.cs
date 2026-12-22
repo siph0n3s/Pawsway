@@ -65,6 +65,9 @@ sealed partial class Pawsway
 
     static void CheckEvents()
     {
+        if (!InSleepHours(1380,1380,360) || !InSleepHours(359,1380,360) || InSleepHours(360,1380,360)
+            || InSleepHours(1379,1380,360) || !InSleepHours(615,600,660))
+            throw new InvalidOperationException("Sleep schedule");
         var test = new EventPolicy();
         var input = new Sample { Music=true, Typing=true };
         Action<int,Cue> expect = delegate(int second,Cue expected) {
@@ -209,7 +212,7 @@ sealed partial class Pawsway
             DateTime date = DateTime.Now;
             double now = clock.Elapsed.TotalSeconds;
             var input = new Sample {
-                Late=On(Option.Night) && (date.Hour>=23 || date.Hour<6),
+                Late=On(Option.Night) && InSleepHours(date.Hour*60+date.Minute,sleepStart,sleepEnd),
                 Birthday=birthday==date.Month*100+date.Day && greeted!=date.Year
             };
             var lastEvent = new LastInput { Size=8 };
@@ -241,6 +244,7 @@ sealed partial class Pawsway
                 });
             }
             if (token!=generation || !eventTimer.IsEnabled || !active) return;
+            night = input.Late;
             Respond(policy.Choose(input,now));
             if (cue==Cue.Birthday && greeted!=date.Year) {
                 greeted = date.Year;
@@ -260,7 +264,8 @@ sealed partial class Pawsway
         switch (cue) {
             case Cue.Away: case Cue.Bedtime: case Cue.Tired: mode = Mode.Sleep; break;
             case Cue.Download: case Cue.Writing: mode = Mode.Sit; break;
-            case Cue.Music: case Cue.Birthday: mode = Mode.Dance; break;
+            case Cue.Music: MusicStep(true); break;
+            case Cue.Birthday: mode = Mode.Dance; break;
             case Cue.Welcome: case Cue.Charging:
                 reaction = Reaction.Joy; mode = Mode.Idle;
                 remaining = poses[(int)Reaction.Joy,0].Duration;
@@ -283,9 +288,64 @@ sealed partial class Pawsway
         SetWindowLong(handle,-20,value ? flags|0x20 : flags & ~0x20);
     }
 
+    int sinceListen, sinceRest, sinceDance;
+    void MusicStep(bool first)
+    {
+        if (first) { sinceListen = sinceRest = sinceDance = 0; mode = Mode.Idle; }
+        bool listened = reaction==Reaction.Listen;
+        bool danced = mode==Mode.Dance;
+        bool tired = energy<34;
+        double chance = profile.Rhythm*(mood+energy)/150;
+        reaction = null;
+        sitTime = 0;
+        stretch.ScaleX = stretch.ScaleY = 1;
+        shift.X = shift.Y = sway.Angle = 0;
+        sinceListen++; sinceRest++; sinceDance++;
+        if (!tired && !danced && sinceRest<4 && sinceListen<4 &&
+            (first || sinceDance>=3 || random.NextDouble()<chance)) {
+            sinceDance = 0;
+            mode = Mode.Dance;
+            remaining = random.Next(2,6)*2;
+            boredom = Math.Max(0,boredom-20);
+        } else if (!listened && sinceRest<4 && (sinceListen>=4 || mode==Mode.Sit || (!tired && random.Next(2)==0))) {
+            sinceListen = 0;
+            mode = Mode.Idle;
+            reaction = Reaction.Listen;
+            remaining = poses[(int)Reaction.Listen,0].Duration;
+        } else {
+            sinceRest = 0;
+            mode = Mode.Sit;
+            remaining = 4+random.NextDouble()*6+(tired ? 5 : 0);
+        }
+    }
+
+    void CheckMusic()
+    {
+        foreach (Profile personality in profiles) {
+            profile = personality;
+            energy = 75;
+            bool danced = false, listened = false, rested = false;
+            for (int i=0; i<10; i++) {
+                MusicStep(i==0);
+                danced |= mode==Mode.Dance;
+                listened |= reaction==Reaction.Listen;
+                rested |= mode==Mode.Sit;
+            }
+            if (!danced || !listened || !rested) throw new InvalidOperationException("Music sequence");
+            energy = 15;
+            MusicStep(true);
+            if (mode!=Mode.Sit) throw new InvalidOperationException("Low energy");
+        }
+    }
+
     void AdvanceEvent(double dt,Rect area,double right,double bottom,Point cursor)
     {
-        if (cue==Cue.Writing) {
+        if (cue==Cue.Music) {
+            remaining -= dt;
+            if (mode==Mode.Sit) energy = Math.Min(100,energy+dt*1.4);
+            if (remaining<=0) MusicStep(false);
+            else if (reaction==Reaction.Listen) AnimateReaction(area,right);
+        } else if (cue==Cue.Writing) {
             if (!quietLeft.HasValue) quietLeft = cursor.X>=area.Left+area.Width/2;
             Vector delta = new Point(quietLeft.Value ? area.Left : right,bottom)-new Point(px,py);
             if (delta.Length>1) {
@@ -347,9 +407,55 @@ sealed partial class Pawsway
         }
         birthday = (int)Registry.GetValue(Key,"Birthday",0);
         greeted = (int)Registry.GetValue(Key,"Greeted",0);
+        sleepStart = ReadMinute("SleepStart",1380);
+        sleepEnd = ReadMinute("SleepEnd",360);
+        sub.DropDownItems.Add("Расписание сна…",null,delegate { EditSleep(); });
         sub.DropDownItems.Add("День рождения…",null,delegate { EditBirthday(); });
         eventTimer.Tick += delegate { PollEvents(); };
         eventTimer.Start();
+    }
+
+    int sleepStart, sleepEnd;
+    static int ReadMinute(string key,int fallback)
+    {
+        object saved = Registry.GetValue(Key,key,fallback);
+        return saved is int && (int)saved>=0 && (int)saved<1440 ? (int)saved : fallback;
+    }
+    static bool InSleepHours(int minute,int start,int end)
+    {
+        return start<end ? minute>=start && minute<end : start>end && (minute>=start || minute<end);
+    }
+    static Forms.DateTimePicker TimeField(int x,int minute)
+    {
+        return new Forms.DateTimePicker { Left=x,Top=48,Width=98,Format=Forms.DateTimePickerFormat.Custom,
+            CustomFormat="HH:mm",ShowUpDown=true,Value=DateTime.Today.AddMinutes(minute) };
+    }
+    void EditSleep()
+    {
+        using (var dialog = new Forms.Form { Text="Расписание сна",TopMost=true,Width=340,Height=197,
+            StartPosition=Forms.FormStartPosition.CenterScreen,FormBorderStyle=Forms.FormBorderStyle.FixedDialog,
+            MinimizeBox=false,MaximizeBox=false }) {
+            var start = TimeField(18,sleepStart);
+            var end = TimeField(168,sleepEnd);
+            var save = new Forms.Button { Left=18,Top=100,Width=125,Height=30,Text="Сохранить",DialogResult=Forms.DialogResult.OK };
+            var cancel = new Forms.Button { Left=168,Top=100,Width=125,Height=30,Text="Отмена",DialogResult=Forms.DialogResult.Cancel };
+            dialog.Controls.AddRange(new Forms.Control[]{start,end,save,cancel,
+                new Forms.Label { Text="Начало сна",Left=18,Top=18,AutoSize=true },
+                new Forms.Label { Text="Пробуждение",Left=168,Top=18,AutoSize=true }});
+            dialog.AcceptButton = save;
+            dialog.CancelButton = cancel;
+            while (dialog.ShowDialog()==Forms.DialogResult.OK) {
+                int a = start.Value.Hour*60+start.Value.Minute, b = end.Value.Hour*60+end.Value.Minute;
+                if (a==b) { Forms.MessageBox.Show("Укажите два разных времени."); continue; }
+                sleepStart = a;
+                sleepEnd = b;
+                Registry.SetValue(Key,"SleepStart",a);
+                Registry.SetValue(Key,"SleepEnd",b);
+                generation++;
+                PollEvents();
+                break;
+            }
+        }
     }
 
     void EditBirthday()

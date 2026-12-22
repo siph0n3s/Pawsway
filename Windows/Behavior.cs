@@ -8,7 +8,7 @@ using Forms = System.Windows.Forms;
 sealed partial class Pawsway
 {
     // Same order as Reaction in Sources/Behavior.swift.
-    enum Reaction { Inspect, Startle, Joy, Sulk, Peek, Stretch, Glide, Leap, Cover, Drop }
+    enum Reaction { Inspect, Startle, Joy, Sulk, Peek, Stretch, Glide, Leap, Cover, Drop, Listen }
     struct Pose {
         public float Duration, X, Y, Angle, Scale;
     }
@@ -34,13 +34,63 @@ sealed partial class Pawsway
     double recoilStart, lift, nextClockCheck;
     double energy = 75, mood = 85, curiosity = 62, boredom = 25, bond = 45;
     double still, socialDelay, scareDelay, grabWindow;
-    int grabs, visits;
+    int grabs, visits, lastEdge = -5;
+    readonly Random random = new Random();
+    readonly System.Collections.Generic.Queue<Point> recent = new System.Collections.Generic.Queue<Point>();
+    double releaseSpeed, travel, extraDelay;
+    bool flick, longHold;
+    Mode? lastExtra;
+    string bondKey;
+    sealed class Profile {
+        public readonly string Name;
+        public readonly double Social, Activity, Rhythm;
+        public Profile(string name,double social,double activity,double rhythm) {
+            Name = name; Social = social; Activity = activity; Rhythm = rhythm;
+        }
+    }
+    static readonly Profile[] profiles = {
+        new Profile("Следопыт",0,1,.52), new Profile("Ласковый",12,.87,.44),
+        new Profile("Мечтатель",-6,.73,.32), new Profile("Непоседа",4,1.22,.74),
+        new Profile("Артистка",7,1.04,.87)
+    };
+    Profile profile = profiles[0];
+
+    void LoadPersonality()
+    {
+        string key = "Bond."+SkinKey;
+        if (key==bondKey) return;
+        SaveBond();
+        object legacy = bondKey==null ? Registry.GetValue(Key,"Bond",null) : null;
+        bondKey = key;
+        object stored = Registry.GetValue(Key,key,legacy ?? 45000);
+        bond = stored is int ? Math.Max(0,Math.Min(100,(int)stored/1000.0)) : 45;
+        if (legacy!=null) {
+            SaveBond();
+            Registry.SetValue(Key,"Bond",45000);
+        }
+        int id = currentSkin;
+        if (currentFile!=null) {
+            id = 0;
+            foreach (byte b in System.Text.Encoding.UTF8.GetBytes(Path.GetFileName(currentFile)))
+                id = (id*31+b)%profiles.Length;
+        }
+        profile = profiles[id];
+        energy = 75; mood = 85; curiosity = 62; boredom = 25;
+        still = socialDelay = scareDelay = grabWindow = extraDelay = 0;
+        grabs = visits = stayed = 0;
+        lastEdge = -5;
+        previousWindow = IntPtr.Zero;
+        lastExtra = null;
+        recent.Clear();
+        delay = 6;
+    }
     double Slow { get { return .48+.52*Math.Min(1,energy/55); } }
     bool Tired { get { return energy < (night ? 42 : 24); } }
-    bool Interested { get { return socialDelay <= 0 && curiosity+bond*.5 >= (still >= 1 ? 70 : 88); } }
+    bool Interested { get { return socialDelay <= 0 && curiosity+bond*.5+profile.Social >= (still >= 1 ? 70 : 88); } }
 
     void ShowState()
     {
+        stateMenu.Text = "Состояние · "+profile.Name;
         string[] labels = { "Энергия","Настроение","Любопытство","Скука","Привязанность" };
         double[] values = { energy,mood,curiosity,boredom,bond };
         for (int i=0; i<values.Length; i++) {
@@ -51,19 +101,19 @@ sealed partial class Pawsway
 
     void SaveBond()
     {
-        try { Registry.SetValue(Key,"Bond",(int)Math.Round(bond*1000)); }
+        if (bondKey==null) return;
+        try { Registry.SetValue(Key,bondKey,(int)Math.Round(bond*1000)); }
         catch (Exception ex) { Log(ex.ToString()); }
     }
 
     void UpdateMind(double dt, bool moved, bool near)
     {
         if (last >= nextClockCheck) {
-            int hour = DateTime.Now.Hour;
-            night = hour < 7 || hour >= 22;
             SaveBond();
             nextClockCheck = last+60;
         }
         still = moved ? 0 : still+dt;
+        extraDelay -= dt;
         socialDelay -= dt;
         scareDelay -= dt;
         grabWindow -= dt;
@@ -72,8 +122,8 @@ sealed partial class Pawsway
         double drain = (moving ? .43 : .09)*(night ? 1.8 : 1);
         energy = Math.Min(100,Math.Max(0,energy+dt*(sleeping ? 3.4 : -drain)));
         mood += ((night ? 68 : 82)-mood)*dt/55;
-        curiosity = Math.Min(100,curiosity+dt*(moved ? 2.6 : .8));
-        boredom = Math.Min(100,Math.Max(0,boredom+dt*(sleeping ? -3 : moving ? .55 : 1.6)));
+        curiosity = Math.Min(100,curiosity+dt*profile.Activity*(moved ? 2.6 : .8));
+        boredom = Math.Min(100,Math.Max(0,boredom+dt*(sleeping ? -3 : moving ? .55 : 1.6*profile.Activity)));
         if (near && !sleeping && grabs < 3) bond = Math.Min(100,bond+dt*.014);
         if (grabWindow <= 0) grabs = 0;
     }
@@ -139,7 +189,39 @@ sealed partial class Pawsway
         shift.Y = Height*.42*(1-pose.Scale);
     }
 
-    static readonly double[] Regions = { .18,.56,1,.82,.44,0 };
+    Point Explore(Rect area,double right,double bottom,Point cursor)
+    {
+        double w = right-area.Left, h = bottom-area.Top;
+        double length = Math.Max(1,new Vector(w,h).Length);
+        double desired = (.18+energy*.004)*profile.Activity;
+        edgeTrip = visits-lastEdge>=3 && (visits-lastEdge>=9 || random.NextDouble()<curiosity/280);
+        Point start = new Point(px,py), best = start;
+        double high = double.NegativeInfinity;
+        for (int i=0; i<20; i++) {
+            double u = edgeTrip ? random.Next(2) : .04+random.NextDouble()*.92;
+            Point point = new Point(area.Left+w*u,area.Top+h*random.NextDouble());
+            Point center = point+new Vector(Span/2,Span/2);
+            double d = (point-start).Length/length;
+            double fresh = 1;
+            foreach (Point old in recent) fresh = Math.Min(fresh,(point-old).Length/length);
+            double score = 3*Math.Min(.4,fresh)-2*Math.Abs(d-desired)+random.NextDouble()*.24;
+            if ((cursor-center).Length<Span*1.35) score -= 2;
+            if (d<.13) score -= 1;
+            if (useWindows) {
+                var tile = new Rect(point,new Size(Span,Span));
+                Point mid = start+(center-start)*.5;
+                if (ledges.Exists(l => l.Frame.IntersectsWith(tile))) score -= 1.3;
+                if (ledges.Exists(l => l.Frame.Contains(mid))) score -= .45;
+            }
+            if (score>high) { high = score; best = point; }
+        }
+        if (edgeTrip) lastEdge = visits;
+        visits++;
+        recent.Enqueue(start);
+        if (recent.Count>8) recent.Dequeue();
+        return best;
+    }
+
     void Decide(Rect area,double right,double bottom,Point cursor,Vector mouse)
     {
         if (intro) { intro = false; mode = Mode.Drink; remaining = DrinkDuration; return; }
@@ -149,6 +231,19 @@ sealed partial class Pawsway
             if (grabs >= 3) {
                 facing.ScaleX = mouse.X >= 0 ? -1 : 1;
                 React(Reaction.Sulk);
+                return;
+            }
+            if (flick) {
+                facing.ScaleX = mouse.X>0 ? -1 : 1;
+                double landing = px+facing.ScaleX*Span*.5;
+                if (landing<area.Left || landing>right) facing.ScaleX *= -1;
+                mood = Math.Max(0,mood-6);
+                React(Reaction.Startle);
+                return;
+            }
+            if (longHold && !Tired) {
+                facing.ScaleX = mouse.X>=0 ? 1 : -1;
+                React(Reaction.Inspect);
                 return;
             }
             if (grabs == 1 && mood > 65 && !Tired) { React(Reaction.Joy); return; }
@@ -164,15 +259,12 @@ sealed partial class Pawsway
         following = area.Contains(cursor) && Interested;
         if (following) {
             curiosity = Math.Max(0,curiosity-30);
-            socialDelay = 38-.31*bond;
+            socialDelay = 38-.31*bond-profile.Social*.4;
             boredom = Math.Max(0,boredom-12);
             destination = cursor;
             remaining = Math.Max(8,mouse.Length/(TravelSpeed*Slow)+2);
         } else {
-            int i = visits++ % Regions.Length;
-            edgeTrip = i%3 == 2;
-            destination = new Point(area.Left+(right-area.Left)*Regions[i],
-                                    area.Top+(bottom-area.Top)*((i%2 == 0 ? .72 : .28)-.16*Math.Sin(visits*2.4)));
+            destination = Explore(area,right,bottom,cursor);
             remaining = new Vector(right-area.Left,bottom-area.Top).Length/(TravelSpeed*Slow)+2;
         }
     }

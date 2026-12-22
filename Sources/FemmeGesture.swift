@@ -2,6 +2,7 @@ import Foundation
 
 // Each performance is sampled once per action, independently of display rate.
 enum FemmeAction: String, CaseIterable {
+    case startle = "Startle", sulk = "Sulk", listen = "Listen"
     case climb = "Climb", jump = "Jump", fall = "Fall", land = "Land"
     case stretch = "Stretch", wave = "Wave", sitDown = "SitDown", rise = "Rise"
 }
@@ -22,6 +23,9 @@ extension Motion {
         case .stretch: return (.stretch,frame)
         case .inspect: return (.wave,frame)
         case .joy: return (.jump,frame)
+        case .startle: return (.startle,frame)
+        case .sulk: return (.sulk,frame)
+        case .listen: return (.listen,frame)
         default: return nil
         }
     }
@@ -55,6 +59,29 @@ struct FemmeGesture {
         func ramp(_ a:Double,_ b:Double) -> Double { Self.ease(t,a,b) }
         let arc = sin(.pi*t)
         switch action {
+        case .startle:
+            reach = ramp(0,0.19)*(1-ramp(0.54,1))
+            tuck = 0.72*ramp(0.1,0.42)*(1-ramp(0.47,0.83))
+            bend = 13*ramp(0.53,0.76)*(1-ramp(0.76,1))
+            lean = -0.16*reach+0.06*bend/13
+            nod = -0.19*reach+0.15*bend/13
+            trail = 0.38*sin(2 * .pi*t)*arc
+            closed = t > 0.06 && t < 0.26
+        case .sulk:
+            reach = ramp(0,0.21)*(1-ramp(0.8,1))
+            bend = 6*reach
+            lean = -0.09*reach
+            nod = reach*(-0.22+0.05*sin(4 * .pi*t))
+            closed = t > 0.22 && t < 0.67
+            trail = reach*(0.24*sin(6 * .pi*t)-0.17)
+        case .listen:
+            reach = ramp(0,0.22)*(1-ramp(0.74,1))
+            let beat = 6 * Double.pi*t
+            bend = reach*(3-3*cos(beat))
+            nod = reach*(0.13+0.11*sin(beat-0.6))
+            lean = 0.065*arc*sin(beat/2)
+            trail = 0.22*arc*sin(beat/2-0.7)
+            closed = t > 0.28 && t < 0.72
         case .sitDown:
             sit = ramp(0.07,0.9)
             lean = 0.12*arc
@@ -127,6 +154,23 @@ struct FemmeGesture {
         var elbow = CGPoint(x:83+s*26,y:106)
         var angle = Double.pi/4
         switch action {
+        case .startle:
+            elbow.x += s*15*reach
+            elbow.y -= 20*reach
+            angle -= 2.38*reach
+        case .sulk:
+            elbow.x += s*4*reach
+            elbow.y += 4*reach
+            angle += (s > 0 ? 2.33 : 2.67)*reach
+        case .listen:
+            if s < 0 {
+                elbow.x -= 14*reach
+                elbow.y -= 12*reach
+                angle += 3.51*reach
+            } else {
+                elbow.x += 6*reach
+                angle -= reach*(0.35+0.25*sin(6 * .pi*u))
+            }
         case .wave:
             if s > 0 {
                 elbow.x += 24*reach

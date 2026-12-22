@@ -66,7 +66,8 @@ struct Excursion {
     var delay = 6.0
     var requested = false
     private(set) var userTrip = false
-    private var serial = 0
+    private var previousWindow: UInt32?
+    private var stayed = 0
     private var support: UInt32?
     private var start = CGPoint.zero, target = CGPoint.zero
     private var elapsed = 0.0, duration = 1.0
@@ -81,7 +82,7 @@ struct Excursion {
     var rate: Int { step == .ground ? 20 : 60 }
 
     mutating func cancel() {
-        if active { delay = 18 }
+        if active { delay = Double.random(in:14...23) }
         step = nil
         userTrip = false
         requested = false
@@ -116,20 +117,23 @@ struct Excursion {
                 begin(.perch,p,5)
             } else {
                 guard requested || (delay <= 0 && canStart) else { return nil }
-                serial += 1
                 let force = requested
                 userTrip = requested
                 requested = false
                 jumped = false
                 let choices = world.windows.filter { $0.area == area }
                 let other = world.areas.filter { $0 != area }
-                switchingScreen = !force && serial%3 == 0 && !other.isEmpty
+                switchingScreen = !force && !other.isEmpty && (stayed >= 2 || (stayed > 0 && Bool.random()))
+                stayed = switchingScreen ? 0 : stayed+1
                 if switchingScreen {
-                    let a = other[(serial/3-1)%other.count]
+                    let a = other.randomElement()!
                     target = CGPoint(x:a.midX-s/2,y:a.maxY-s)
                     begin(.cross,p,min(8,max(1,hypot(target.x-p.x,target.y-p.y)/(2*speed))))
-                } else if !choices.isEmpty && (force || serial%4 != 0) {
-                    let w = choices[(serial-1)%choices.count]
+                } else if !choices.isEmpty && (force || Int.random(in:0..<5) != 0) {
+                    let fresh = choices.filter { $0.id != previousWindow }
+                    let w = force ? choices.min { abs($0.frame.midX-p.x) < abs($1.frame.midX-p.x) }! :
+                        (fresh.randomElement() ?? choices[0])
+                    previousWindow = w.id
                     support = w.id
                     let canLeft = w.left == w.frame.minX && w.left-s >= area.minX
                     let canRight = w.right == w.frame.maxX && w.right+s <= area.maxX
@@ -139,7 +143,7 @@ struct Excursion {
                         begin(.approach,p,min(5,max(0.8,abs(p.x-(fromLeft ? w.left : w.right))/speed)))
                     } else { begin(.jump,p,1.25) }
                 } else {
-                    fromLeft = serial%2 == 0
+                    fromLeft = Bool.random()
                     target = CGPoint(x:fromLeft ? area.minX : area.maxX-s,y:area.midY-s/2)
                     begin(.cross,p,min(5,max(1,abs(target.x-p.x)/speed)))
                 }

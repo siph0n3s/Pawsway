@@ -35,8 +35,9 @@ sealed partial class Pawsway
 
     Look look;
     Forms.Form editor;
-    string LookKey { get { return "Look."+(currentFile==null ? "Builtin."+SkinNames[currentSkin] :
-        "Custom."+System.IO.Path.GetFileName(currentFile)); } }
+    string SkinKey { get { return currentFile==null ? "Builtin."+SkinNames[currentSkin] :
+        "Custom."+System.IO.Path.GetFileName(currentFile); } }
+    string LookKey { get { return "Look."+SkinKey; } }
 
     void LoadLook()
     {

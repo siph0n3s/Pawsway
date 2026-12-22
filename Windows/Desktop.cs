@@ -118,12 +118,13 @@ sealed partial class Pawsway
     bool fromLeft, jumped, switchingScreen;
     Point tripStart, tripTarget;
     IntPtr support;
-    int serial;
+    int stayed;
+    IntPtr previousWindow;
     double delay = 6, duration, elapsed, fraction;
     int TripFrame { get { return Math.Min(FramesPerClip-1,(int)(elapsed/duration*FramesPerClip)); } }
     void CancelTrip()
     {
-        if (trip != Trip.None) { delay = 18; sway.Angle = 0; }
+        if (trip != Trip.None) { delay = 14+random.NextDouble()*9; sway.Angle = 0; }
         trip = Trip.None;
         requested = dropped = userTrip = false;
         support = IntPtr.Zero;
@@ -156,17 +157,23 @@ sealed partial class Pawsway
         } else {
             if (!requested && (delay>0 || manual || released || settling || reaction.HasValue || following || Tired ||
                 (mode!=Mode.Run && mode!=Mode.Idle && mode!=Mode.Sit))) return false;
-            serial++;
             var choices = ledges.FindAll(w => w.Area == area);
             var others = areas.FindAll(a => a != area);
             jumped = false;
-            switchingScreen = !requested && serial%3 == 0 && others.Count>0;
+            switchingScreen = !requested && others.Count>0 && (stayed>=2 || (stayed>0 && random.Next(2)==0));
+            stayed = switchingScreen ? 0 : stayed+1;
             if (switchingScreen) {
-                Rect a = others[(serial/3-1)%others.Count];
+                Rect a = others[random.Next(others.Count)];
                 tripTarget = new Point(a.Left+(a.Width-s)/2,a.Bottom-s);
                 BeginTrip(Trip.Cross,Math.Min(8,Math.Max(1,(tripTarget-new Point(px,py)).Length/(2*TravelSpeed))));
-            } else if (choices.Count>0 && (requested || serial%4!=0)) {
-                Ledge w = choices[(serial-1)%choices.Count];
+            } else if (choices.Count>0 && (requested || random.Next(5)!=0)) {
+                var fresh = choices.FindAll(l => l.Id!=previousWindow);
+                Ledge w = fresh.Count>0 ? fresh[random.Next(fresh.Count)] : choices[0];
+                if (requested) {
+                    foreach (var item in choices)
+                        if (Math.Abs(item.Frame.Left+item.Frame.Width/2-px)<Math.Abs(w.Frame.Left+w.Frame.Width/2-px)) w = item;
+                }
+                previousWindow = w.Id;
                 support = w.Id;
                 bool left = w.Left == w.Frame.Left && w.Left-s>=area.Left;
                 bool right = w.Right == w.Frame.Right && w.Right+s<=area.Right;
@@ -175,7 +182,7 @@ sealed partial class Pawsway
                 if (left || right) BeginTrip(Trip.Approach,Math.Min(5,Math.Max(.8,Math.Abs(px-(fromLeft?w.Left:w.Right))/TravelSpeed)));
                 else BeginTrip(Trip.Jump,1.25);
             } else {
-                fromLeft = serial%2 == 0;
+                fromLeft = random.Next(2)==0;
                 tripTarget = new Point(fromLeft ? area.Left : area.Right-s,area.Top+(area.Height-s)/2);
                 BeginTrip(Trip.Cross,Math.Min(5,Math.Max(1,Math.Abs(tripTarget.X-px)/TravelSpeed)));
             }

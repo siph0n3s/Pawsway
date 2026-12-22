@@ -22,7 +22,8 @@ struct Motion {
     var reaction: Reaction?
     private var manual = false, edgeTrip = false, settling = false, released = false
     private var recoilStart = 0.0
-    private var rests = 0
+    private var releaseSpeed = 0.0, travel = 0.0
+    private var flick = false, longHold = false
 
     private(set) var cue: SystemCue?
     private var quietLeft: Bool?
@@ -39,7 +40,8 @@ struct Motion {
         case .away,.bedtime: mode = .sleep
         case .download,.writing: mode = .sit
         case .tired: mode = .sleep
-        case .music,.birthday: mode = .dance
+        case .music: musicStep(first:true)
+        case .birthday: mode = .dance
         case .charging,.welcome:
             reaction = .joy
             mode = .idle
@@ -72,16 +74,41 @@ struct Motion {
         remaining = kind.duration
     }
 
-    private var nextExtra = Mode.extraA
+    private var sinceListen = 0, sinceRest = 0, sinceDance = 0
+    private mutating func musicStep(first:Bool = false) {
+        if first { sinceListen = 0; sinceRest = 0; sinceDance = 0; mode = .idle }
+        let listened = reaction == .listen
+        let danced = mode == .dance && !first
+        let tired = mind.energy < 34
+        let chance = mind.profile.rhythm*(mind.mood+mind.energy)/150
+        reaction = nil
+        actionTime = 0
+        sinceListen += 1; sinceRest += 1; sinceDance += 1
+        if !tired && !danced && sinceRest < 4 && sinceListen < 4 &&
+            (first || sinceDance >= 3 || Double.random(in:0..<1) < chance) {
+            sinceDance = 0
+            mode = .dance
+            remaining = Double(Int.random(in:2...5))*2
+            mind.boredom = max(0,mind.boredom-20)
+        } else if !listened && sinceRest < 4 && (sinceListen >= 4 || mode == .sit || (!tired && Bool.random())) {
+            sinceListen = 0
+            mode = .idle
+            reaction = .listen
+            remaining = Reaction.listen.duration
+        } else {
+            mode = .sit
+            sinceRest = 0
+            remaining = Double.random(in:4...10)+(tired ? 5 : 0)
+        }
+    }
 
-    mutating func selectCharacter(femme enabled: Bool) {
-        guard enabled != femme else { return }
+    mutating func selectCharacter(femme enabled: Bool, changed:Bool = false) {
+        guard changed || enabled != femme else { return }
         cancelChase()
         release()
         resetPlan()
         femme = enabled
-        rests = 0
-        nextExtra = .extraA
+        outing = Excursion()
         intro = false
         mode = .idle
         remaining = 1.2
@@ -172,6 +199,7 @@ struct Motion {
         cancelChase()
         resetPlan()
         mind.contact()
+        releaseSpeed = 0; travel = 0; flick = false
         anchor = point
         intro = false
         previousCursor = nil
@@ -183,9 +211,12 @@ struct Motion {
         tilt = 0
         justDropped = true
         released = true
-        mode = .sit
+        flick = releaseSpeed > 5.5 && mind.grabs < 3
+        longHold = actionTime > 2
+        let tap = actionTime < 0.32 && travel < 0.18
+        mode = flick || tap ? .idle : .sit
+        remaining = flick ? 0.05 : tap ? 0.22 : longHold ? Double.random(in:2.8...4.2) : Double.random(in:1.3...2.1)
         actionTime = 0
-        remaining = 3
     }
 
     private var intro = false
@@ -207,26 +238,21 @@ struct Motion {
             remaining = 3
             return
         }
-        if femme {
-            if rests == 0 {
-                mode = nextExtra
-                nextExtra = nextExtra == .extraA ? .extraB : .extraA
-                remaining = 3
-                rests = 2
-                return
-            }
-            rests -= 1
+        if femme, let extra = mind.extra(roll:Double.random(in:0..<1),choice:Double.random(in:0..<1)) {
+            mode = extra
+            remaining = 3
+            return
         }
         if mind.boredom >= 55 {
             mind.boredom = 5
             mode = mind.mood > 72 && mind.energy > 50 ? .dance : .drink
             remaining = mode == .dance ? 4 : drinkDuration
-        } else if mind.visits % 4 == 2 && mind.energy < 65 && mind.boredom > 28 {
+        } else if mind.energy < 65 && mind.boredom > 28 && Bool.random() {
             mode = .drink
             remaining = drinkDuration
         } else {
-            mode = mind.energy < 60 || mind.visits % 2 == 0 ? .sit : .idle
-            remaining = 3+(100-mind.energy)*0.045
+            mode = Double.random(in:0..<1) < (120-mind.energy)/100 ? .sit : .idle
+            remaining = (Double.random(in:2.2...4.5)+(100-mind.energy)*0.045)/mind.profile.activity
         }
     }
 
@@ -268,12 +294,22 @@ struct Motion {
             let nextX = min(right,max(left,cursor.x-anchor.x))
             let target = max(-0.23,min(0.23,(x-nextX)/max(dt,0.001)/2400))
             tilt += (target-tilt)*(1-exp(-14*dt))
+            let nextY = min(top,max(bottom,cursor.y-anchor.y))
+            if dt > 0 {
+                let distance = hypot(nextX-x,nextY-y)/size
+                travel += distance
+                releaseSpeed += (min(30,distance/dt)-releaseSpeed)*(1-exp(-dt*19))
+            }
             x = nextX
-            y = min(top,max(bottom,cursor.y-anchor.y))
+            y = nextY
             return
         }
         if let cue {
-            if cue == .writing {
+            if cue == .music {
+                remaining -= dt
+                if mode == .sit { mind.energy = min(100,mind.energy+dt*1.4) }
+                if remaining <= 0 { musicStep() }
+            } else if cue == .writing {
                 if quietLeft == nil { quietLeft = cursor.x >= bounds.midX }
                 let dx = (quietLeft == true ? left : right)-x, dy = bottom-y
                 let distance = hypot(dx,dy)
@@ -364,6 +400,18 @@ struct Motion {
                     react(.sulk)
                     return
                 }
+                if flick {
+                    direction = dxMouse > 0 ? -1 : 1
+                    if x+direction*size*0.5 < left || x+direction*size*0.5 > right { direction *= -1 }
+                    mind.mood = max(0,mind.mood-6)
+                    react(.startle)
+                    return
+                }
+                if longHold && !mind.tired {
+                    direction = dxMouse >= 0 ? 1 : -1
+                    react(.inspect)
+                    return
+                }
                 if mind.grabs == 1 && mind.mood > 65 && !mind.tired {
                     react(.joy)
                     return
@@ -383,9 +431,9 @@ struct Motion {
                 destination = cursor
                 remaining = max(8,distanceNow/(speed*mind.slow)+2)
             } else {
-                let (u,v,edge) = mind.explore()
-                edgeTrip = edge
-                destination = CGPoint(x:left+(right-left)*u,y:bottom+(top-bottom)*v)
+                let route = mind.explore(in:bounds,from:CGPoint(x:x,y:y),cursor:cursor,size:size,desktop:desktop)
+                destination = route.0
+                edgeTrip = route.1
                 remaining = hypot(right-left,top-bottom)/(speed*mind.slow)+2
             }
         }

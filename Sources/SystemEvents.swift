@@ -75,7 +75,26 @@ enum EventOption: String, CaseIterable {
     }
 }
 
+struct SleepHours {
+    let start, end: Int
+    func contains(_ minute:Int) -> Bool {
+        start < end ? minute >= start && minute < end : start > end && (minute >= start || minute < end)
+    }
+    static var saved: SleepHours {
+        let d = UserDefaults.standard
+        return SleepHours(start:d.object(forKey:"sleepStart") as? Int ?? 1380,end:d.object(forKey:"sleepEnd") as? Int ?? 360)
+    }
+    static func time(_ n:Int) -> String { String(format:"%02d:%02d",n/60,n%60) }
+    static func parse(_ text:String) -> Int? {
+        let parts = text.components(separatedBy:":")
+        guard parts.count == 2, let h = Int(parts[0]), let m = Int(parts[1]),
+              (0..<24).contains(h), (0..<60).contains(m) else { return nil }
+        return h*60+m
+    }
+}
+
 final class SystemEvents {
+    private(set) var sleepTime = false
     private var policy = EventPolicy()
     private var keys: UInt32?
     private var downloading = false, reading = false
@@ -197,9 +216,10 @@ final class SystemEvents {
     func sample() -> SystemCue? {
         let now = ProcessInfo.processInfo.systemUptime
         var input = ActivitySample()
-        let date = Calendar.current.dateComponents([.year,.month,.day,.hour],from:Date())
+        let date = Calendar.current.dateComponents([.year,.month,.day,.hour,.minute],from:Date())
         let hour = date.hour ?? 12
-        input.late = EventOption.night.enabled && (hour >= 23 || hour < 6)
+        sleepTime = EventOption.night.enabled && SleepHours.saved.contains(hour*60+(date.minute ?? 0))
+        input.late = sleepTime
         if EventOption.absence.enabled {
             let events: [CGEventType] = [.keyDown,.flagsChanged,.mouseMoved,.leftMouseDown,.rightMouseDown,.scrollWheel,.leftMouseDragged,.rightMouseDragged,.otherMouseDown]
             input.idle = events.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:$0) }.min() ?? 0
@@ -228,6 +248,7 @@ extension Companion {
             item.representedObject = option.rawValue
         }
         sub.addItem(.separator())
+        sub.addItem(withTitle:"Расписание сна…",action:#selector(editSleep),keyEquivalent:"").target = self
         let item = sub.addItem(withTitle:"День рождения…",action:#selector(editBirthday),keyEquivalent:"")
         item.target = self
         return sub
@@ -238,6 +259,31 @@ extension Companion {
         defaults.set(!option.enabled,forKey:option.key)
         sender.state = option.enabled ? .on : .off
         if eventTimer != nil { events.start(); pollEvents() }
+    }
+
+    @objc private func editSleep() {
+        let hours = SleepHours.saved
+        let alert = NSAlert()
+        alert.messageText = "Расписание сна"
+        alert.informativeText = "Начало и конец сна по местному времени (ЧЧ:ММ). Включается в меню «Ночной сон»."
+        let start = NSTextField(string:SleepHours.time(hours.start))
+        let end = NSTextField(string:SleepHours.time(hours.end))
+        let row = NSStackView(views:[start,NSTextField(labelWithString:"—"),end])
+        row.frame = NSRect(x:0,y:0,width:240,height:26)
+        row.distribution = .fillEqually
+        alert.accessoryView = row
+        alert.addButton(withTitle:"Сохранить")
+        alert.addButton(withTitle:"Отмена")
+        NSApp.activate(ignoringOtherApps:true)
+        while alert.runModal() == .alertFirstButtonReturn {
+            if let a = SleepHours.parse(start.stringValue), let b = SleepHours.parse(end.stringValue), a != b {
+                defaults.set(a,forKey:"sleepStart")
+                defaults.set(b,forKey:"sleepEnd")
+                if eventTimer != nil { pollEvents() }
+                return
+            }
+            alert.informativeText = "Укажите два разных времени, например 23:30 и 07:15."
+        }
     }
 
     @objc private func editBirthday() {

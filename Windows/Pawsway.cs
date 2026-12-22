@@ -17,7 +17,7 @@ using Forms = System.Windows.Forms;
 
 sealed partial class Pawsway : Window
 {
-    enum Mode { Idle, Run, Sleep, Sit, Dance, Drink, Grabbed, Carry, ExtraA, ExtraB, Climb, Jump, Fall, Land, Stretch, Wave, SitDown, Rise, Angry, Dangle }
+    enum Mode { Idle, Run, Sleep, Sit, Dance, Drink, Grabbed, Carry, ExtraA, ExtraB, Climb, Jump, Fall, Land, Stretch, Wave, SitDown, Rise, Startle, Sulk, Listen, Angry, Dangle }
     const string Key = @"HKEY_CURRENT_USER\Software\Mintuuu";
     readonly Image pet = new Image();
     readonly ScaleTransform facing = new ScaleTransform();
@@ -37,8 +37,6 @@ sealed partial class Pawsway : Window
     string currentFile;
     int currentSkin = -1;
     bool femme;
-    int untilExtra;
-    Mode nextExtra;
     const int Columns = 18;
     readonly int[] offsets = new int[ClipCount];
     BitmapSource atlas;
@@ -185,8 +183,12 @@ sealed partial class Pawsway : Window
         if (mode != Mode.Grabbed) return;
         dropped = true;
         released = true;
-        mode = Mode.Sit;
-        remaining = 3;
+        flick = releaseSpeed>5.5 && grabs<3;
+        longHold = heldTime>2;
+        bool tap = heldTime<.32 && travel<.18;
+        mode = flick || tap ? Mode.Idle : Mode.Sit;
+        remaining = flick ? .05 : tap ? .22 : longHold ? 2.8+random.NextDouble()*1.4 : 1.3+random.NextDouble()*.8;
+        sitTime = 0;
         sway.Angle = 0;
         if (IsMouseCaptured) ReleaseMouseCapture();
     }
@@ -283,6 +285,7 @@ sealed partial class Pawsway : Window
                 window.CheckSkinMenu();
                 window.CheckBehavior();
                 window.CheckDesktop();
+                window.CheckMusic();
                 CheckEvents();
                 CheckLooks();
                 window.Close();
@@ -332,6 +335,8 @@ sealed partial class Pawsway : Window
             ResetPlan();
             lift = 0;
             Contact();
+            releaseSpeed = travel = 0;
+            flick = false;
             mode = Mode.Grabbed;
             destination = previousCursor = null;
             intro = following = false;
@@ -350,8 +355,6 @@ sealed partial class Pawsway : Window
         Content = viewport;
         if (check) return;
 
-        object storedBond = Registry.GetValue(Key,"Bond",45000);
-        if (storedBond is int) bond = Math.Min(100,Math.Max(0,(int)storedBond/1000.0));
         menu.Items.Add(skinMenu);
         menu.Items.Add(stateMenu);
         DesktopMenu();
@@ -701,8 +704,8 @@ sealed partial class Pawsway : Window
         LoadLook();
         MarkSkin(index,file,true);
         femme = index == FemmeIndex;
-        untilExtra = 0;
-        nextExtra = Mode.ExtraA;
+        LoadPersonality();
+        ShowState();
         destination = previousCursor = null;
         following = false;
         intro = !startup && index == 3;
@@ -806,26 +809,26 @@ sealed partial class Pawsway : Window
             remaining = 3;
             return;
         }
-        if (femme) {
-            if (untilExtra == 0) {
-                mode = nextExtra;
-                nextExtra = mode == Mode.ExtraA ? Mode.ExtraB : Mode.ExtraA;
-                untilExtra = 2;
-                remaining = 3;
-                return;
-            }
-            untilExtra--;
+        if (femme && extraDelay<=0 && energy>32 && random.NextDouble()<.18+boredom/190+curiosity/420) {
+            double playful = (mood-60)/85+bond/300+(still>3 ? .15 : 0);
+            double bias = lastExtra==Mode.ExtraA ? -.26 : lastExtra==Mode.ExtraB ? .26 : 0;
+            mode = random.NextDouble()<Math.Max(.06,Math.Min(.94,playful+bias)) ? Mode.ExtraA : Mode.ExtraB;
+            lastExtra = mode;
+            extraDelay = 9+random.NextDouble()*15;
+            remaining = 3;
+            boredom = Math.Max(0,boredom-25);
+            return;
         }
         if (boredom >= 55) {
             boredom = 5;
             mode = mood > 72 && energy > 50 ? Mode.Dance : Mode.Drink;
             remaining = mode == Mode.Dance ? 4 : DrinkDuration;
-        } else if (visits%4 == 2 && energy < 65 && boredom > 28) {
+        } else if (energy < 65 && boredom > 28 && random.Next(2)==0) {
             mode = Mode.Drink;
             remaining = DrinkDuration;
         } else {
-            mode = energy < 60 || visits%2 == 0 ? Mode.Sit : Mode.Idle;
-            remaining = 3+(100-energy)*.045;
+            mode = random.NextDouble()<(120-energy)/100 ? Mode.Sit : Mode.Idle;
+            remaining = (2.2+random.NextDouble()*2.3+(100-energy)*.045)/profile.Activity;
         }
     }
 
@@ -847,8 +850,11 @@ sealed partial class Pawsway : Window
         else if (Landing) { action = Mode.Land; frame = (int)(elapsed/.64*FramesPerClip); }
         else if (SittingDown) { action = Mode.SitDown; frame = (int)(sitTime/.64*FramesPerClip); }
         else if (Rising) { action = Mode.Rise; frame = (int)((1-ChairTimeLeft/.56)*FramesPerClip); }
-        else if (reaction == Reaction.Stretch || reaction == Reaction.Inspect || reaction == Reaction.Joy) {
-            action = reaction == Reaction.Stretch ? Mode.Stretch : reaction == Reaction.Inspect ? Mode.Wave : Mode.Jump;
+        else if (reaction == Reaction.Stretch || reaction == Reaction.Inspect || reaction == Reaction.Joy ||
+                 reaction == Reaction.Startle || reaction == Reaction.Sulk || reaction == Reaction.Listen) {
+            action = reaction == Reaction.Stretch ? Mode.Stretch : reaction == Reaction.Inspect ? Mode.Wave :
+                reaction == Reaction.Startle ? Mode.Startle : reaction == Reaction.Sulk ? Mode.Sulk :
+                reaction == Reaction.Listen ? Mode.Listen : Mode.Jump;
             double t = 1-remaining/poses[(int)reaction.Value,0].Duration;
             frame = (int)(t*FramesPerClip);
         } else return false;
@@ -898,7 +904,7 @@ sealed partial class Pawsway : Window
             case Mode.Angry: heldTime += dt; progress = heldTime % 1; break;
             case Mode.Carry:
             case Mode.Run: progress = phase/(2*Math.PI) % 1; break;
-            case Mode.Dance: progress = (4-remaining)/(femme ? 2 : 1) % 1; break;
+            case Mode.Dance: progress = (12-remaining)/(femme ? 2 : 1) % 1; break;
             case Mode.ExtraA:
             case Mode.ExtraB: progress = (3-remaining)/3; break;
             case Mode.Drink: progress = (DrinkDuration-remaining)/DrinkDuration; break;
@@ -928,8 +934,14 @@ sealed partial class Pawsway : Window
             double x = Math.Max(area.Left,Math.Min(right,cursor.X-anchor.X*dpi));
             double target = Math.Max(-13,Math.Min(13,(x-px)/Math.Max(.001,dt)/42));
             sway.Angle += (target-sway.Angle)*(1-Math.Exp(-14*dt));
+            double y = Math.Max(area.Top,Math.Min(bottom,cursor.Y-anchor.Y*dpi));
+            if (dt>0) {
+                double movedSpan = new Vector(x-px,y-py).Length/Span;
+                travel += movedSpan;
+                releaseSpeed += (Math.Min(30,movedSpan/dt)-releaseSpeed)*(1-Math.Exp(-dt*19));
+            }
             px = x;
-            py = Math.Max(area.Top,Math.Min(bottom,cursor.Y-anchor.Y*dpi));
+            py = y;
             return;
         }
         if (expectedCursor.HasValue) { Chase(dt,cursor); return; }

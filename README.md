@@ -1,6 +1,6 @@
 # Pawsway
 
-A desktop companion for macOS and Windows 11. Pick a character, let it wander across your desktop, or drag it somewhere cozy. It wriggles while you hold it and sits for three seconds after you let go. Clicks pass through the transparent corners.
+A desktop companion for macOS and Windows 11. Pick a character, let it wander across your desktop, or drag it somewhere cozy. It wriggles while you hold it and responds to how you let go. Clicks pass through the transparent corners.
 
 ![Pawsway character preview](preview.png)
 
@@ -38,20 +38,22 @@ Choose **Для Фамм** on Femme Soule for 130% size, 110% width and a 70% sh
 Open **Состояние** (State) in settings for a snapshot of energy, mood, curiosity, boredom and attachment. You can leave all five alone. Pawsway takes breaks and recovers on its own.
 
 - Leave the pointer still and a curious pet may come over, sit at a small distance and tilt its head. A fast approach can make it jump back. Only the explicit chase shortcut moves the pointer.
-- A cheerful pet can hop and dance after a gentle drag. Three quick grabs make it turn away for a few seconds. Its mood settles on its own.
-- Between visits, the pet explores different regions, peeks around the edges and finds a dance or a drink when bored.
-- A tired pet slows down, sits, sleeps and stretches after waking. From 10 PM to 7 AM local time, it tires sooner and naps longer.
+- A quick tap can prompt a happy hop. A gentle move leads to a short sit, a long hold invites a closer look, and a fast release can startle the pet. Three quick grabs make it turn away for a few seconds. Its mood settles on its own.
+- Each walk starts with 20 possible destinations. The pet favors free space and accounts for windows, pointer distance, energy and eight recent stops.
+- A tired pet slows down, sits, sleeps and stretches after waking.
 - Spending time together builds attachment, making visits more frequent. Only attachment persists between launches. Pawsway saves it locally and does not record pointer history.
 
-Hiding the pet pauses its behavior. All skins share one personality.
+Hiding pauses the simulation. Mint explores, Peach seeks company, Lilac takes longer breaks, Frost stays active, and Femme Soule loves music. Custom skins get a consistent profile based on their folder or file name. Each skin has its own attachment score. On upgrade the active skin inherits the previous score. Others start at 45%.
+
+Femme Soule folds her arms when upset, recoils with raised hands when startled and nods while listening. Her extra gestures reflect mood, curiosity and recent actions.
 
 ## System reactions
 
 Open **Реакции** (Reactions) in settings to switch reactions on or off. Dragging and manual actions take priority. All checks run locally. Pawsway does not capture keystrokes, screen images, audio or file contents.
 
 - Sustained typing sends the pet to a bottom corner where clicks pass through. It resumes after four quiet seconds. macOS uses an aggregate key event counter. Windows estimates typing from input activity while the pointer stays still.
-- After five minutes without input the pet sleeps and greets you on return. From 11 PM to 6 AM local time it wears a nightcap and sleeps.
-- Music starts a dance that ends when playback stops. macOS listens for Apple Music and Spotify playback changes. Windows uses the current system media session. Some players do not report music or playback changes.
+- After five minutes without input the pet sleeps and greets you on return. Set **Расписание сна…** for sleep and night fatigue (11 PM to 6 AM local time by default). Disable **Ночной сон** to turn off both.
+- During music the pet alternates dancing, listening and resting according to its energy and personality. Stopping playback ends the routine. macOS listens for Apple Music and Spotify playback changes. Windows uses the current system media session. Some players do not report music or playback changes.
 - At 20% battery or less the pet briefly looks tired. Connecting power makes it celebrate.
 - Enable **Загрузки файлов** (off by default) to sit during downloads. Pawsway checks the Downloads folder for recently modified .crdownload, .part, .download and .opdownload entries. macOS may ask for folder access. Short downloads and other locations or formats may go undetected.
 - The pet hides during recognized full-screen games and returns afterwards. Detection uses system game signals, app categories or installation paths and window bounds. Enable **Скрывать в любом полном экране** to include other full-screen apps.
@@ -99,7 +101,7 @@ Each folder represents one character. Each transparent PNG contains a single act
 | Carry.png | 48 | 1728 × 576 |
 | Dangle.png (optional) | 144 | 1728 × 1728 |
 
-Mint, Peach, Lilac and Frost use this layout. The built-in [FemmeSoule](Windows/Skins/FemmeSoule) has a dedicated layout with 19 sheets of 144 frames each, including Climb, Jump, Fall, Land, Stretch, Wave, SitDown and Rise. Custom folders need the original eight actions. Without Dangle.png, they use Sit.png on window edges. Older 2592 × 4320 single-sheet PNGs still work directly inside Skins.
+Mint, Peach, Lilac and Frost use this layout. The built-in [FemmeSoule](Windows/Skins/FemmeSoule) has a dedicated layout with 22 sheets of 144 frames each, including Climb, Jump, Fall, Land, Stretch, Wave, SitDown, Rise, Listen, Sulk and Startle. Custom folders need the original eight actions. Without Dangle.png, they use Sit.png on window edges. Older 2592 × 4320 single-sheet PNGs still work directly inside Skins.
 
 Windows embeds the five built-in folders when you run Start.cmd. Rebuild after editing built-in artwork. Custom skins load directly from disk.
 

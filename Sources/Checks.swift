@@ -51,10 +51,9 @@ func runChecks() {
         m.advance(1/60,bounds:bounds,size:120,cursor:CGPoint(x:-900,y:800))
         precondition(m.x == -800 && m.y == 520 && m.tilt > 0)
         m.release()
-        for _ in 0..<170 { tick() }
-        precondition(m.mode == .sit && m.x == -800 && m.y == 520 && m.tilt == 0)
-        for _ in 0..<11 { tick() }
-        precondition(m.mode == .run || m.destination == nil)
+        precondition(m.x == -800 && m.y == 520 && m.tilt == 0)
+        for _ in 0..<8 { tick() }
+        precondition(m.reaction == .startle || m.mind.grabs >= 3)
     }
     m.perform(6,cursor:cursor,bounds:bounds,size:120)
     for _ in 0..<56 { m.advance(1/60,bounds:bounds,size:120,cursor:m.cursorTarget ?? cursor) }
@@ -128,14 +127,11 @@ func runChecks() {
     character.selectCharacter(femme:true)
     character.perform(5,cursor:cursor,bounds:bounds,size:120)
     precondition(character.mode == .drink && character.remaining == Motion.shotDuration)
-    character.rest()
-    let first = character.mode
-    precondition(first == .extraA || first == .extraB)
-    for _ in 0..<4 {
-        character.rest()
-        if character.mode == .extraA || character.mode == .extraB { break }
-    }
-    precondition(character.mode != first && (character.mode == .extraA || character.mode == .extraB))
+    var shy = Temperament(), bold = Temperament()
+    shy.mood = 30
+    precondition(shy.extra(roll:0,choice:0.3) == .extraB)
+    precondition(bold.extra(roll:0,choice:0.3) == .extraA)
+    precondition(bold.extra(roll:0,choice:0.3) == nil)
     character.selectCharacter(femme:false)
     precondition(character.mode == .idle)
     for _ in 0..<100 {
@@ -199,15 +195,27 @@ private func checkBehavior() {
     advance(&startled,1,CGPoint(x:295,y:340))
     precondition(startled.reaction == nil)
 
+    var carried = Motion()
+    carried.grab(at:.zero)
+    for i in 1...12 {
+        carried.advance(1/60,bounds:area,size:120,cursor:CGPoint(x:20*i,y:200))
+    }
+    let parked = CGPoint(x:240,y:200)
+    advance(&carried,145,parked)
+    carried.release()
+    precondition(carried.mode == .sit && (2.8...4.2).contains(carried.remaining))
+    advance(&carried,260,parked)
+    precondition(carried.reaction == .inspect)
+
     var happy = Motion()
     happy.grab(at:.zero)
     happy.release()
-    advance(&happy,185,mouse)
+    advance(&happy,20,mouse)
     precondition(happy.reaction == .joy && happy.reactionPose.y > 0)
     advance(&happy,45,mouse)
     precondition(happy.mode == .dance)
     for _ in 0..<2 { happy.grab(at:.zero); happy.release() }
-    advance(&happy,185,mouse)
+    advance(&happy,20,mouse)
     precondition(happy.reaction == .sulk && happy.direction < 0)
     advance(&happy,750,mouse)
     precondition(happy.mind.grabs == 0 && happy.reaction != .sulk)
@@ -235,6 +243,10 @@ private func checkBehavior() {
     var attached = Temperament()
     attached.bond = 95
     precondition(attached.interested && !Temperament().interested)
+    var social = Temperament(), quiet = Temperament()
+    social.profile = Profile.all[1]
+    quiet.profile = Profile.all[2]
+    precondition(social.interested && !quiet.interested)
     var explorer = Motion()
     var seen = Set<Int>()
     for _ in 0..<36000 {
@@ -303,7 +315,7 @@ private func checkDesktop() {
     for _ in 0..<90 { tick() }
     precondition(trip.step == .ground && abs(p.y-780)<0.01)
     var clung = false, crossed = false
-    for _ in 0..<4500 {
+    for _ in 0..<8000 {
         tick()
         if trip.step == .cling { clung = true }
         if trip.step == .ground && other.contains(p) { crossed = true }
@@ -380,11 +392,22 @@ private func checkFemmeActions() {
         if let (action,_) = m.performance { seen.insert(action) }
         else if m.mode == .sit { precondition(m.preferredRate == 20) }
     }
+    for r in [Reaction.startle,.sulk,.listen] {
+        m.reaction = r
+        m.actionTime = r.duration/2
+        if let (action,index) = m.performance {
+            precondition(index == animationFrameCount/2)
+            seen.insert(action)
+        }
+    }
     precondition(seen == Set(FemmeAction.allCases))
-    print("Femme Soule playback checks passed for all eight actions.")
+    print("Femme Soule playback checks passed for all \(FemmeAction.allCases.count) actions.")
 }
 
 private func checkEvents() {
+    let hours = SleepHours(start:1380,end:360)
+    precondition(hours.contains(1380) && hours.contains(359) && !hours.contains(360) && !hours.contains(1379))
+    precondition(SleepHours(start:600,end:660).contains(630) && SleepHours.parse("24:00") == nil)
     var policy = EventPolicy()
     var input = ActivitySample()
     input.music = true
@@ -432,6 +455,15 @@ private func checkEvents() {
     for _ in 0..<60 { pet.advance(1/60,bounds:area,size:120,cursor:cursor) }
     precondition(pet.mode == .dance && pet.reaction == nil)
     pet.respond(.music)
+    var danced = false, listened = false, rested = false
+    for _ in 0..<1200 {
+        pet.advance(0.05,bounds:area,size:120,cursor:cursor)
+        pet.respond(.music)
+        danced = danced || pet.mode == .dance
+        rested = rested || pet.mode == .sit
+        listened = listened || pet.reaction == .listen
+    }
+    precondition(danced && rested && listened)
     pet.respond(nil)
     precondition(pet.mode == .idle)
     pet.perform(7,cursor:cursor,bounds:area,size:120)
