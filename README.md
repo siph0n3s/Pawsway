@@ -25,6 +25,14 @@ Download and extract the repository, open the [Windows](Windows) folder and doub
 
 Right-click the tray icon or press **Alt + Shift + 3** to open settings. See the [Windows guide](Windows/README.txt) for updates and troubleshooting.
 
+## Adjusting a character
+
+Select a skin and open **Внешний вид…** (Appearance). Change size from 60% to 220% and width from 85% to 120% in one-percent steps. Width stretches the entire sprite horizontally. Choose a shadow for light backgrounds or a white glow for dark ones, then adjust the strength. Watch the character on your desktop as you adjust it.
+
+Choose **Для Фамм** on Femme Soule for 130% size, 110% width and a 70% shadow. **Сбросить** restores 100% size and width with effects off. Close the panel with **Готово**. Each built-in skin and custom filename or folder keeps its own settings. Existing small, medium and large preferences carry over as 70%, 100% and 140% until you customize a skin.
+
+![Femme Soule from left to right at original size, with the recommended shadow preset and with glow](Femme-Appearance.png)
+
 ## How your companion behaves
 
 Open **Состояние** (State) in settings for a snapshot of energy, mood, curiosity, boredom and attachment. You can leave all five alone. Pawsway takes breaks and recovers on its own.
@@ -117,7 +125,7 @@ Release the character before starting an action. Action shortcuts show a hidden 
 
 **Cursor chase moves your pointer.** Keep the mouse still on the character’s screen. The character approaches and carries the pointer for 1.5 seconds. Move the mouse, press a mouse button or press Esc to cancel. The pointer stays where the chase stopped. Ordinary following leaves you in control.
 
-Hiding stops animation updates and keeps shortcuts available. Choose **Выйти из Pawsway** to quit. Settings also include size (Размер) and speed (Скорость).
+Hiding stops animation updates and keeps shortcuts available. Choose **Выйти из Pawsway** to quit. Adjust movement speed under **Скорость**.
 
 ## Development
 

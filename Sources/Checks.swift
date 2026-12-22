@@ -1,6 +1,13 @@
 import AppKit
 
 func runChecks() {
+    for (old,height) in [84.0,120,168].enumerated() {
+        precondition(PetLook(legacy:old).height == height)
+    }
+    let preset = PetLook([130,110,1,70])
+    precondition(preset.height == 156 && preset.ratio == 1.1 && PetLook(preset.values) == preset)
+    precondition(PetLook([900,50,9,-1]).values == [220,85,0,0])
+    precondition(PetLook([1,2]) == PetLook())
     checkEvents()
     checkFemmeActions()
     checkDesktop()

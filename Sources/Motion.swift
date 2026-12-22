@@ -118,7 +118,8 @@ struct Motion {
     var following = false
     var previousCursor: CGPoint?
 
-    private var handX: Double { femme ? 0.70 : 0.73 }
+    var widthRatio = 1.0
+    private var handX: Double { 0.5 + (femme ? 0.20 : 0.23)*widthRatio }
     private var handY: Double { femme ? 0.525 : 0.36 }
     private var expectedCursor: CGPoint?
     private var startPoint = CGPoint.zero

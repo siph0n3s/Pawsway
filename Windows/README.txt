@@ -1,13 +1,19 @@
 Pawsway for Windows 11
 
 Extract all files to a writable folder. Keep Skins, Behavior.cs,
-Pawsway.cs, Desktop.cs, SystemEvents.cs, EventArt.png, Pawsway.manifest and
+Pawsway.cs, Desktop.cs, Appearance.cs, SystemEvents.cs, EventArt.png, Pawsway.manifest and
 Reactions.bin beside Start.cmd. Double-click Start.cmd to build with
 the .NET Framework 4.8 compiler, check all five characters and start the app.
 For later launches, open Pawsway.exe.
 
 Right-click the tray icon or press Alt + Shift + 3. Open Персонаж (Character)
 and click a thumbnail to switch. The selection persists across launches.
+
+Open Внешний вид… (Appearance) for live size (60-220%), width (85-120%),
+shadow and glow controls. Type a percentage or use the sliders. Для Фамм
+sets Femme Soule to 130% size, 110% width and 70% shadow. Сбросить restores
+the original proportions and removes the effect. Готово saves the settings
+for this skin. Closing the panel or switching skins saves them too.
 
 Open Реакции (Reactions) to adjust typing, absence, music, power, night sleep
 and full-screen game detection. Windows estimates typing from input activity

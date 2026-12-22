@@ -11,7 +11,7 @@ sealed partial class Pawsway
 {
     // Keep the global simulation in physical pixels even when the WPF scale changes.
     double px, py, dpi = 1;
-    double Span { get { return Width*dpi; } }
+    double Span { get { return Height*dpi; } }
     double TravelSpeed { get { return speed*dpi; } }
     readonly Grid viewport = new Grid();
     struct Box { public int Left, Top, Right, Bottom; }

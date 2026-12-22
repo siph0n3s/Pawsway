@@ -2,6 +2,7 @@ import AppKit
 
 final class PetView: NSView {
     var motion = Motion()
+    var look = PetLook()
     var palette = Palette.all[0]
     var sheet: SkinSheet?
     private func render(_ c: CGContext) {
@@ -9,10 +10,10 @@ final class PetView: NSView {
         c.saveGState()
         defer { c.restoreGState() }
         if let mask = motion.outing.mask {
-            let s = bounds.width/120
+            let s = bounds.height/120
             c.addRect(CGRect(x:0,y:0,width:120,height:120))
-            c.addRect(CGRect(x:(mask.minX-motion.x)/s,y:(-mask.maxY-motion.y)/s,
-                             width:mask.width/s,height:mask.height/s))
+            c.addRect(CGRect(x:(mask.minX-motion.x+(bounds.width-bounds.height)/2)/(s*look.ratio),y:(-mask.maxY-motion.y)/s,
+                             width:mask.width/(s*look.ratio),height:mask.height/s))
             c.clip(using:.evenOdd)
         }
         let articulated = palette.isFemme && motion.performance != nil
@@ -47,14 +48,16 @@ final class PetView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func mouseDown(with event: NSEvent) {
-        motion.grab(at:event.locationInWindow)
+        var point = event.locationInWindow
+        point.x -= (bounds.width-bounds.height)/2
+        motion.grab(at:point)
         onGrab?()
         needsDisplay = true
     }
 
     override func mouseUp(with event: NSEvent) {
         guard motion.mode == .grabbed, let screen = NSScreen.screens.first(where:{ $0.frame.contains(NSEvent.mouseLocation) }) ?? window?.screen else { return }
-        motion.advance(0,bounds:screen.visibleFrame,size:bounds.width,cursor:NSEvent.mouseLocation)
+        motion.advance(0,bounds:screen.visibleFrame,size:bounds.height,cursor:NSEvent.mouseLocation)
         motion.release()
     }
 
@@ -73,6 +76,18 @@ final class PetView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let c = NSGraphicsContext.current?.cgContext else { return }
         c.clear(bounds)
+        c.saveGState()
+        let effect = look.effect != 0 && look.intensity > 0
+        if effect {
+            let white = look.effect == 2
+            c.setShadow(offset:CGSize(width:0,height:white ? 0 : -2),blur:white ? 4 : 5,
+                        color:CGColor(gray:white ? 1 : 0,alpha:Double(look.intensity)/100))
+            c.beginTransparencyLayer(auxiliaryInfo:nil)
+        }
+        defer {
+            if effect { c.endTransparencyLayer() }
+            c.restoreGState()
+        }
         c.scaleBy(x:bounds.width/120,y:bounds.height/120)
         render(c)
     }
@@ -85,6 +100,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let defaults = UserDefaults.standard
     var status: NSStatusItem!
     var size = 120.0
+    var editor: LookPanel?
     var last = ProcessInfo.processInfo.systemUptime
     private var timer: Timer?
     private var screenClock: AnyObject?
@@ -93,7 +109,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let events = SystemEvents()
     var eventTimer: Timer?
     private var autoHidden = false
-    private var nextWindowRead = 0.0
+    var nextWindowRead = 0.0
     private var useWindows: Bool { !defaults.bool(forKey:"ignoreWindows") }
     private var nextClockCheck = 0.0
     private var stateMenu = NSMenu()
@@ -279,9 +295,9 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         stateMenu = NSMenu()
         item("Состояние",nil,in:menu).submenu = stateMenu
         pet.motion.selectCharacter(femme:pet.palette.isFemme)
-        size = [84.0,120,168][choice("size","Размер",["Маленький","Средний","Большой"],1)]
+        _ = item("Внешний вид…",#selector(editLook),in:menu)
+        loadLook()
         pet.motion.speed = [70.0,140,240][choice("speed","Скорость",["Медленно","Обычно","Быстро"],1)]
-        panel.setContentSize(NSSize(width:size,height:size))
         menu.addItem(.separator())
         _ = item("Запустить    ⌃⌥1",#selector(start),in:menu)
         _ = item("Выключить    ⌃⌥2",#selector(stop),in:menu)
@@ -415,7 +431,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
             pet.motion.release()
         }
         let lifted = pet.motion.y+size*pet.motion.reactionPose.y
-        let origin = CGPoint(x:pet.motion.x,y:pet.motion.outing.active ? lifted : min(screen.visibleFrame.maxY-size,lifted))
+        let origin = CGPoint(x:pet.motion.x+(size-pet.bounds.width)/2,y:pet.motion.outing.active ? lifted : min(screen.visibleFrame.maxY-size,lifted))
         let scale = screen.backingScaleFactor
         let snapped = CGPoint(x:(origin.x*scale).rounded()/scale,y:(origin.y*scale).rounded()/scale)
         if snapped != panel.frame.origin { panel.setFrameOrigin(snapped) }

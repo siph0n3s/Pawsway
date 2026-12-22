@@ -50,7 +50,7 @@ sealed partial class Pawsway : Window
     readonly Forms.NotifyIcon tray = new Forms.NotifyIcon();
     readonly DispatcherTimer timer = new DispatcherTimer();
     readonly Stopwatch clock = Stopwatch.StartNew();
-    readonly double[] sizes = {84,120,168}, speeds = {70,140,240};
+    readonly double[] speeds = {70,140,240};
     readonly RotateTransform sway = new RotateTransform();
     Point anchor;
     double heldTime;
@@ -103,7 +103,7 @@ sealed partial class Pawsway : Window
         return IntPtr.Zero;
     }
 
-    double HandX { get { return femme ? .70 : .73; } }
+    double HandX { get { return .5+(femme ? .20 : .23)*look.Width/100; } }
     double HandY { get { return femme ? .475 : .64; } }
     Point? expectedCursor;
     Point origin, pickup, escapePoint;
@@ -284,6 +284,7 @@ sealed partial class Pawsway : Window
                 window.CheckBehavior();
                 window.CheckDesktop();
                 CheckEvents();
+                CheckLooks();
                 window.Close();
                 return 0;
             }
@@ -315,6 +316,7 @@ sealed partial class Pawsway : Window
         ShowInTaskbar = false;
         ShowActivated = false;
         ResizeMode = ResizeMode.NoResize;
+        pet.Stretch = accessory.Stretch = Stretch.Fill;
         pet.RenderTransformOrigin = new Point(.5,.5);
         var transforms = new TransformGroup();
         transforms.Children.Add(facing);
@@ -324,6 +326,7 @@ sealed partial class Pawsway : Window
         pet.RenderTransform = transforms;
         MouseLeftButtonDown += (sender,e) => {
             anchor = e.GetPosition(this);
+            anchor.X -= (Width-Height)/2;
             if (!CaptureMouse()) return;
             CancelChase();
             ResetPlan();
@@ -379,8 +382,7 @@ sealed partial class Pawsway : Window
         if (currentSkin<0) throw new InvalidOperationException("Не удалось загрузить ни одного персонажа. Распакуйте новый архив целиком и запустите Start.cmd.");
         if (currentFile == null && preferred != currentSkin)
             MessageBox.Show("Не удалось открыть "+SkinNames[preferred]+". Временно выбран персонаж "+SkinNames[currentSkin]+@". Проверьте журнал %LOCALAPPDATA%\Pawsway\Pawsway.log.");
-        Choice(menu,"Размер","Size",new[]{"Маленький","Средний","Большой"},1,
-            i => Width = Height = sizes[i]);
+        menu.Items.Add("Внешний вид…",null,delegate { EditLook(); });
         Choice(menu,"Скорость","Speed",new[]{"Медленно","Обычно","Быстро"},1,
             i => speed = speeds[i]);
         menu.Items.Add(new Forms.ToolStripSeparator());
@@ -391,6 +393,7 @@ sealed partial class Pawsway : Window
         tray.ContextMenuStrip = menu;
         tray.Visible = true;
         Closing += delegate {
+            if (editor!=null) editor.Close();
             eventTimer.Stop();
             ResetEvents();
             SaveBond();
@@ -399,7 +402,7 @@ sealed partial class Pawsway : Window
         Closed += delegate { StopClock(); tray.Dispose(); DisposeSkinMenu(); menu.Dispose(); };
 
         Rect area = WorkRect(Forms.Screen.PrimaryScreen);
-        px = area.Left + (area.Width - Width)/2;
+        px = area.Left + (area.Width - Span)/2;
         py = area.Bottom - Height;
         active = true;
         timer.Tick += delegate { Tick(); };
@@ -688,12 +691,14 @@ sealed partial class Pawsway : Window
             if (!startup && !skipInvalid) MessageBox.Show("Не удалось открыть "+title+". "+ex.Message+info);
             return false;
         }
+        if (editor!=null) editor.Close();
         MarkSkin(currentSkin,currentFile,false);
         currentFile = file;
         ReleasePet();
         CancelChase();
         ResetPlan();
         currentSkin = index;
+        LoadLook();
         MarkSkin(index,file,true);
         femme = index == FemmeIndex;
         untilExtra = 0;
@@ -871,11 +876,11 @@ sealed partial class Pawsway : Window
             }
             sitTime = mode == Mode.Sit ? sitTime+dt : 0;
             Advance(dt,CursorPosition());
-            int x = (int)Math.Round(px), y = (int)Math.Round(py);
+            int x = (int)Math.Round(px+(Height-Width)*dpi/2), y = (int)Math.Round(py);
             if (x != lastX || y != lastY || dpi != lastScale) {
                 // No activation or changes to other windows' z-order.
                 int side = (int)Math.Round(Span);
-                if (SetWindowPos(handle,IntPtr.Zero,x,y,side,side,0x14)) {
+                if (SetWindowPos(handle,IntPtr.Zero,x,y,(int)Math.Round(Width*dpi),side,0x14)) {
                     lastX = x; lastY = y; lastScale = dpi;
                 }
             }
