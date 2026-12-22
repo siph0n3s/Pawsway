@@ -36,8 +36,7 @@ extension Companion {
         guard panel.contentView?.frame.size != dimensions else { return }
         pet.motion.cancelChase()
         pet.motion.release()
-        pet.motion.outing.cancel()
-        pet.motion.dangling = false
+        pet.motion.outing.resize(by:size-look.height)
         pet.motion.desktop = nil
         nextWindowRead = 0
         pet.motion.x += (size-look.height)/2

@@ -17,10 +17,15 @@ final class PetView: NSView {
             c.clip(using:.evenOdd)
         }
         let articulated = palette.isFemme && motion.performance != nil
-        if motion.outing.rotation != 0 && !articulated {
+        if motion.outing.rotation != 0 && (!articulated || motion.outing.step == .ground) {
             c.translateBy(x:60,y:60)
             c.rotate(by:motion.outing.rotation)
             c.translateBy(x:-60,y:-60)
+        }
+        if motion.outing.lean != 0 {
+            c.translateBy(x:60,y:10)
+            c.rotate(by:motion.outing.lean)
+            c.translateBy(x:-60,y:-10)
         }
         let shift = motion.reaction == .peek ? pose.x*120*motion.direction : 0
         c.translateBy(x:60+shift,y:10)
@@ -58,7 +63,7 @@ final class PetView: NSView {
     override func mouseUp(with event: NSEvent) {
         guard motion.mode == .grabbed, let screen = NSScreen.screens.first(where:{ $0.frame.contains(NSEvent.mouseLocation) }) ?? window?.screen else { return }
         motion.advance(0,bounds:screen.visibleFrame,size:bounds.height,cursor:NSEvent.mouseLocation)
-        motion.release()
+        motion.release(allowThrow:true)
     }
 
     // Sample one pixel so empty corners of the overlay remain click-through.
@@ -445,7 +450,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if CGWarpMouseCursorPosition(point) != .success { pet.motion.cancelChase() }
         }
         if pet.motion.mode == .grabbed && NSEvent.pressedMouseButtons & 1 == 0 {
-            pet.motion.release()
+            pet.motion.release(allowThrow:true)
         }
         let lifted = pet.motion.y+size*pet.motion.reactionPose.y
         let origin = CGPoint(x:pet.motion.x+(size-pet.bounds.width)/2,y:pet.motion.outing.active ? lifted : min(screen.visibleFrame.maxY-size,lifted))

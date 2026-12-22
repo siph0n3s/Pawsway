@@ -351,7 +351,7 @@ sealed partial class Pawsway
             if (delta.Length>1) {
                 mode = Mode.Run;
                 facing.ScaleX = delta.X<0 ? -1 : 1;
-                double step = Math.Min(delta.Length,TravelSpeed*dt);
+                double step = Stride(dt,delta.Length,TravelSpeed);
                 phase += step/Span*12;
                 px += delta.X/delta.Length*step;
                 py += delta.Y/delta.Length*step;

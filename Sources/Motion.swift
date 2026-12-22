@@ -22,8 +22,15 @@ struct Motion {
     var reaction: Reaction?
     private var manual = false, edgeTrip = false, settling = false, released = false
     private var recoilStart = 0.0
-    private var releaseSpeed = 0.0, travel = 0.0
-    private var flick = false, longHold = false
+    private var dragVelocity = CGPoint.zero
+    private var swing = 0.0, travel = 0.0, pace = 0.0
+    private mutating func stride(_ dt:Double, distance:Double, limit:Double) -> Double {
+        let acceleration = limit*4.5
+        let target = min(limit,sqrt(2*acceleration*max(0,distance)))
+        pace += min(acceleration*dt,max(-acceleration*dt,target-pace))
+        return min(distance,pace*dt)
+    }
+    private var longHold = false
 
     private(set) var cue: SystemCue?
     private var quietLeft: Bool?
@@ -51,6 +58,7 @@ struct Motion {
     }
 
     private mutating func resetPlan() {
+        pace = 0
         cue = nil
         quietLeft = nil
         outing.cancel()
@@ -199,23 +207,30 @@ struct Motion {
         cancelChase()
         resetPlan()
         mind.contact()
-        releaseSpeed = 0; travel = 0; flick = false
+        dragVelocity = .zero; travel = 0; swing = 0
         anchor = point
         intro = false
         previousCursor = nil
         mode = .grabbed
     }
 
-    mutating func release() {
+    mutating func release(allowThrow:Bool = false) {
         guard mode == .grabbed else { return }
         tilt = 0
         justDropped = true
         released = true
-        flick = releaseSpeed > 5.5 && mind.grabs < 3
+        if allowThrow && travel > 0.22 && hypot(dragVelocity.x,dragVelocity.y) > 660 {
+            outing.launch(dragVelocity)
+            mode = .idle
+            released = false
+            justDropped = false
+            actionTime = 0
+            return
+        }
         longHold = actionTime > 2
         let tap = actionTime < 0.32 && travel < 0.18
-        mode = flick || tap ? .idle : .sit
-        remaining = flick ? 0.05 : tap ? 0.22 : longHold ? Double.random(in:2.8...4.2) : Double.random(in:1.3...2.1)
+        mode = tap ? .idle : .sit
+        remaining = tap ? 0.22 : longHold ? Double.random(in:2.8...4.2) : Double.random(in:1.3...2.1)
         actionTime = 0
     }
 
@@ -292,13 +307,23 @@ struct Motion {
         }
         if mode == .grabbed {
             let nextX = min(right,max(left,cursor.x-anchor.x))
-            let target = max(-0.23,min(0.23,(x-nextX)/max(dt,0.001)/2400))
-            tilt += (target-tilt)*(1-exp(-14*dt))
             let nextY = min(top,max(bottom,cursor.y-anchor.y))
             if dt > 0 {
-                let distance = hypot(nextX-x,nextY-y)/size
-                travel += distance
-                releaseSpeed += (min(30,distance/dt)-releaseSpeed)*(1-exp(-dt*19))
+                // Desktop coordinates increase downwards. Filter the vector, not its magnitude.
+                let dx = nextX-x, dy = y-nextY
+                let distance = hypot(dx,dy)
+                travel += distance/size
+                let k = min(1/dt,2100/max(0.001,distance))
+                let weight = 1-exp(-dt*23)
+                dragVelocity.x += (dx*k-dragVelocity.x)*weight
+                dragVelocity.y += (dy*k-dragVelocity.y)*weight
+                let target = max(-0.23,min(0.23,-dragVelocity.x/2800))
+                let n = max(1,Int(ceil(dt*120)))
+                for _ in 0..<n {
+                    let h = dt/Double(n)
+                    swing += ((target-tilt)*420-26*swing)*h
+                    tilt = max(-0.23,min(0.23,tilt+swing*h))
+                }
             }
             x = nextX
             y = nextY
@@ -316,7 +341,7 @@ struct Motion {
                 if distance > 1 {
                     mode = .run
                     direction = dx < 0 ? -1 : 1
-                    let step = min(distance,speed*dt)
+                    let step = stride(dt,distance:distance,limit:speed)
                     phase += step/size*12
                     x += dx/distance*step
                     y += dy/distance*step
@@ -328,13 +353,14 @@ struct Motion {
             }
             return
         }
-        if let desktop {
+        if desktop != nil || outing.active {
+            let world = desktop ?? Desktop(areas:[Desktop.flip(bounds)],windows:[])
             var point = CGPoint(x:x,y:-y-size)
             let available = !manual && !released && !settling && reaction == nil && !following &&
                 !mind.tired && (mode == .run || mode == .idle || mode == .sit)
             let wasActive = outing.active
-            let result = outing.update(dt,world:desktop,area:Desktop.flip(bounds),size:size,
-                position:&point,direction:&direction,canStart:available,dropped:justDropped,speed:speed,articulated:femme)
+            let result = outing.update(dt,world:world,area:Desktop.flip(bounds),size:size,
+                position:&point,direction:&direction,canStart:available,dropped:justDropped,speed:speed,articulated:femme,widthRatio:widthRatio)
             justDropped = false
             if let result {
                 if !wasActive {
@@ -400,13 +426,6 @@ struct Motion {
                     react(.sulk)
                     return
                 }
-                if flick {
-                    direction = dxMouse > 0 ? -1 : 1
-                    if x+direction*size*0.5 < left || x+direction*size*0.5 > right { direction *= -1 }
-                    mind.mood = max(0,mind.mood-6)
-                    react(.startle)
-                    return
-                }
                 if longHold && !mind.tired {
                     direction = dxMouse >= 0 ? 1 : -1
                     react(.inspect)
@@ -445,7 +464,8 @@ struct Motion {
         let dx = min(right,max(left,goal.x))-x, dy = min(top,max(bottom,goal.y))-y
         let distance = hypot(dx,dy)
         let stop = following ? size*0.85 : 0
-        if distance <= stop + (following && mode == .sit ? 20 : 0.5) {
+        if distance <= stop + (following && mode == .sit ? 20 : 0.001) {
+            pace = 0
             if following {
                 mode = .sit
                 if !manual && mind.still > 1 {
@@ -460,7 +480,7 @@ struct Motion {
         }
         mode = .run
         if abs(dx) > 2 { direction = dx > 0 ? 1 : -1 }
-        let step = min(distance-stop,speed*dt*(manual ? 1 : mind.slow)*(following ? 1.25 : 1))
+        let step = stride(dt,distance:distance-stop,limit:speed*(manual ? 1 : mind.slow)*(following ? 1.25 : 1))
         x = min(right,max(left,x+dx/distance*step))
         y = min(top,max(bottom,y+dy/distance*step))
         phase += step/size*12

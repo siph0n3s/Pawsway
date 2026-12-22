@@ -38,7 +38,7 @@ Choose **Для Фамм** on Femme Soule for 130% size, 110% width and a 70% sh
 Open **Состояние** (State) in settings for a snapshot of energy, mood, curiosity, boredom and attachment. You can leave all five alone. Pawsway takes breaks and recovers on its own.
 
 - Leave the pointer still and a curious pet may come over, sit at a small distance and tilt its head. A fast approach can make it jump back. Only the explicit chase shortcut moves the pointer.
-- A quick tap can prompt a happy hop. A gentle move leads to a short sit, a long hold invites a closer look, and a fast release can startle the pet. Three quick grabs make it turn away for a few seconds. Its mood settles on its own.
+- A quick tap can prompt a happy hop. A gentle move leads to a short sit, a long hold invites a closer look, and a fast release throws the pet in the direction of the drag. Three quick grabs make it turn away for a few seconds. Its mood settles on its own.
 - Each walk starts with 20 possible destinations. The pet favors free space and accounts for windows, pointer distance, energy and eight recent stops.
 - A tired pet slows down, sits, sleeps and stretches after waking.
 - Spending time together builds attachment, making visits more frequent. Only attachment persists between launches. Pawsway saves it locally and does not record pointer history.
@@ -58,6 +58,12 @@ Open **Реакции** (Reactions) in settings to switch reactions on or off. D
 - Enable **Загрузки файлов** (off by default) to sit during downloads. Pawsway checks the Downloads folder for recently modified .crdownload, .part, .download and .opdownload entries. macOS may ask for folder access. Short downloads and other locations or formats may go undetected.
 - The pet hides during recognized full-screen games and returns afterwards. Detection uses system game signals, app categories or installation paths and window bounds. Enable **Скрывать в любом полном экране** to include other full-screen apps.
 - Set **День рождения…** for a yearly greeting. Only the day, month and last greeting year are saved locally. Clear the date on macOS or choose **Отключить** on Windows to disable it.
+
+## Throwing and landing
+
+Flick the pet and release while moving to throw it. Pause before releasing to place it gently. A throw stays on the current display and works even with window play disabled. Higher impacts take longer to recover from. Sideways speed carries into a short slide. Grab the pet again to stop a throw.
+
+With window play enabled, a falling pet can land on a clear top edge or catch an exposed corner within reach and climb up. It gathers speed before jumping, leans when a window moves and can lose its footing on a sudden shift. Size and width changes update contact points during the trip. Custom images use the standard cat proportions for contact.
 
 ## Playing on windows
 

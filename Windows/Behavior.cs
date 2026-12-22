@@ -37,8 +37,17 @@ sealed partial class Pawsway
     int grabs, visits, lastEdge = -5;
     readonly Random random = new Random();
     readonly System.Collections.Generic.Queue<Point> recent = new System.Collections.Generic.Queue<Point>();
-    double releaseSpeed, travel, extraDelay;
-    bool flick, longHold;
+    Vector dragVelocity;
+    double swing, pace, travel, extraDelay;
+    bool longHold;
+
+    double Stride(double dt,double distance,double limit)
+    {
+        double acceleration = limit*4.5;
+        double target = Math.Min(limit,Math.Sqrt(2*acceleration*Math.Max(0,distance)));
+        pace += Math.Max(-acceleration*dt,Math.Min(acceleration*dt,target-pace));
+        return Math.Min(distance,pace*dt);
+    }
     Mode? lastExtra;
     string bondKey;
     sealed class Profile {
@@ -146,6 +155,7 @@ sealed partial class Pawsway
     void ResetPlan()
     {
         if (cue == Cue.Writing) ClickThrough(false);
+        pace = 0;
         cue = Cue.None;
         quietLeft = null;
         accessory.Source = null;
@@ -231,14 +241,6 @@ sealed partial class Pawsway
             if (grabs >= 3) {
                 facing.ScaleX = mouse.X >= 0 ? -1 : 1;
                 React(Reaction.Sulk);
-                return;
-            }
-            if (flick) {
-                facing.ScaleX = mouse.X>0 ? -1 : 1;
-                double landing = px+facing.ScaleX*Span*.5;
-                if (landing<area.Left || landing>right) facing.ScaleX *= -1;
-                mood = Math.Max(0,mood-6);
-                React(Reaction.Startle);
                 return;
             }
             if (longHold && !Tired) {

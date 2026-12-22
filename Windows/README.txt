@@ -24,6 +24,10 @@ extensions and modification times in Downloads. День рождения… let
 save a day and month for an annual greeting. Choose Отключить to clear it.
 All checks run locally without recording keys, screen images or file contents.
 
+Release during a flick to throw the pet. Pause before letting go to place it.
+The pet can catch an exposed window corner, slide after landing or slip off
+a rapidly moving window. Grab it again to interrupt a throw.
+
 Leave a character-height gap above a window. Select Прогуляться по окнам сейчас
 to explore, or drop the pet with its feet near the window top. Move or minimize
 the window to see it ride or fall. Drag across displays to switch monitors.

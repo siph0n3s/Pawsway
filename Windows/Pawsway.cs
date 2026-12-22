@@ -178,16 +178,24 @@ sealed partial class Pawsway : Window
         Forms.Cursor.Position = new System.Drawing.Point((int)Math.Round(pixel.X),(int)Math.Round(pixel.Y));
     }
 
-    void ReleasePet()
+    void ReleasePet(bool allowThrow = false)
     {
         if (mode != Mode.Grabbed) return;
         dropped = true;
         released = true;
-        flick = releaseSpeed>5.5 && grabs<3;
+        if (allowThrow && travel>.22 && dragVelocity.Length>660*dpi) {
+            mode = Mode.Idle;
+            released = dropped = false;
+            userTrip = true;
+            velocity = dragVelocity;
+            BeginTrip(Trip.Fall,1);
+            if (IsMouseCaptured) ReleaseMouseCapture();
+            return;
+        }
         longHold = heldTime>2;
         bool tap = heldTime<.32 && travel<.18;
-        mode = flick || tap ? Mode.Idle : Mode.Sit;
-        remaining = flick ? .05 : tap ? .22 : longHold ? 2.8+random.NextDouble()*1.4 : 1.3+random.NextDouble()*.8;
+        mode = tap ? Mode.Idle : Mode.Sit;
+        remaining = tap ? .22 : longHold ? 2.8+random.NextDouble()*1.4 : 1.3+random.NextDouble()*.8;
         sitTime = 0;
         sway.Angle = 0;
         if (IsMouseCaptured) ReleaseMouseCapture();
@@ -210,7 +218,7 @@ sealed partial class Pawsway : Window
     void Schedule()
     {
         if (!active) return;
-        bool resting = !SittingDown && !Rising && (trip == Trip.None || (trip == Trip.Ground && !Landing)) && !reaction.HasValue && !following && (mode == Mode.Idle || mode == Mode.Sleep || mode == Mode.Sit);
+        bool resting = !SittingDown && !Rising && (trip == Trip.None || (trip == Trip.Ground && elapsed>=LandTime)) && !reaction.HasValue && !following && (mode == Mode.Idle || mode == Mode.Sleep || mode == Mode.Sit);
         if (!resting) {
             if (!synced) {
                 timer.Stop();
@@ -285,6 +293,7 @@ sealed partial class Pawsway : Window
                 window.CheckSkinMenu();
                 window.CheckBehavior();
                 window.CheckDesktop();
+                window.CheckPhysics();
                 window.CheckMusic();
                 CheckEvents();
                 CheckLooks();
@@ -335,8 +344,8 @@ sealed partial class Pawsway : Window
             ResetPlan();
             lift = 0;
             Contact();
-            releaseSpeed = travel = 0;
-            flick = false;
+            dragVelocity = new Vector();
+            travel = swing = 0;
             mode = Mode.Grabbed;
             destination = previousCursor = null;
             intro = following = false;
@@ -347,7 +356,7 @@ sealed partial class Pawsway : Window
         };
         MouseLeftButtonUp += delegate {
             if (mode == Mode.Grabbed) Advance(0,CursorPosition());
-            ReleasePet();
+            ReleasePet(true);
         };
         LostMouseCapture += delegate { ReleasePet(); };
         viewport.Children.Add(pet);
@@ -838,7 +847,7 @@ sealed partial class Pawsway : Window
     double ChairTimeLeft { get { return trip == Trip.Ground ? duration-elapsed : remaining; } }
     bool Rising { get { return femme && mode == Mode.Sit && !following && !reaction.HasValue &&
         (trip == Trip.None || trip == Trip.Ground) && !settling && !(released && grabs >= 3) && ChairTimeLeft < .56; } }
-    bool Landing { get { return femme && trip == Trip.Ground && elapsed < .64; } }
+    bool Landing { get { return femme && trip == Trip.Ground && elapsed < LandTime; } }
 
     bool DrawPerformance()
     {
@@ -847,7 +856,7 @@ sealed partial class Pawsway : Window
         if (trip == Trip.Climb || trip == Trip.Cling) { action = Mode.Climb; frame = TripFrame; }
         else if (trip == Trip.Jump) { action = Mode.Jump; frame = TripFrame; }
         else if (trip == Trip.Fall) { action = Mode.Fall; frame = TripFrame; }
-        else if (Landing) { action = Mode.Land; frame = (int)(elapsed/.64*FramesPerClip); }
+        else if (Landing) { action = Mode.Land; frame = (int)(elapsed/LandTime*FramesPerClip); }
         else if (SittingDown) { action = Mode.SitDown; frame = (int)(sitTime/.64*FramesPerClip); }
         else if (Rising) { action = Mode.Rise; frame = (int)((1-ChairTimeLeft/.56)*FramesPerClip); }
         else if (reaction == Reaction.Stretch || reaction == Reaction.Inspect || reaction == Reaction.Joy ||
@@ -859,7 +868,8 @@ sealed partial class Pawsway : Window
             frame = (int)(t*FramesPerClip);
         } else return false;
         // These poses already include the lean, reach and weight shift.
-        sway.Angle = shift.Y = 0;
+        if (trip!=Trip.Ground) sway.Angle = 0;
+        shift.Y = 0;
         stretch.ScaleX = stretch.ScaleY = 1;
         DrawFrame((int)action,Math.Max(0,Math.Min(FramesPerClip-1,frame)));
         return true;
@@ -875,10 +885,10 @@ sealed partial class Pawsway : Window
         last = now;
         if (IsVisible) {
             dpi = PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11;
-            if (support != IntPtr.Zero && nextRead-now > .05) nextRead = now;
+            if ((support != IntPtr.Zero || trip==Trip.Fall) && nextRead-now > .05) nextRead = now;
             if (useWindows && cue==Cue.None && (now >= nextRead || dropped)) {
                 ScanDesktop();
-                nextRead = now+(support != IntPtr.Zero || mode == Mode.Grabbed ? .05 : 1);
+                nextRead = now+(support != IntPtr.Zero || trip==Trip.Fall || mode == Mode.Grabbed ? .05 : 1);
             }
             sitTime = mode == Mode.Sit ? sitTime+dt : 0;
             Advance(dt,CursorPosition());
@@ -932,13 +942,18 @@ sealed partial class Pawsway : Window
         if (mode == Mode.Grabbed) {
             heldTime += dt;
             double x = Math.Max(area.Left,Math.Min(right,cursor.X-anchor.X*dpi));
-            double target = Math.Max(-13,Math.Min(13,(x-px)/Math.Max(.001,dt)/42));
-            sway.Angle += (target-sway.Angle)*(1-Math.Exp(-14*dt));
             double y = Math.Max(area.Top,Math.Min(bottom,cursor.Y-anchor.Y*dpi));
             if (dt>0) {
-                double movedSpan = new Vector(x-px,y-py).Length/Span;
-                travel += movedSpan;
-                releaseSpeed += (Math.Min(30,movedSpan/dt)-releaseSpeed)*(1-Math.Exp(-dt*19));
+                Vector deltaGrab = new Vector(x-px,y-py);
+                travel += deltaGrab.Length/Span;
+                double k = Math.Min(1/dt,2100*dpi/Math.Max(.001,deltaGrab.Length));
+                dragVelocity += (deltaGrab*k-dragVelocity)*(1-Math.Exp(-dt*23));
+                double target = Math.Max(-13,Math.Min(13,dragVelocity.X/(49*dpi)));
+                int n = Math.Max(1,(int)Math.Ceiling(dt*120));
+                for (int j=0; j<n; j++) {
+                    swing += ((target-sway.Angle)*420-26*swing)*dt/n;
+                    sway.Angle = Math.Max(-13,Math.Min(13,sway.Angle+swing*dt/n));
+                }
             }
             px = x;
             py = y;
@@ -975,7 +990,8 @@ sealed partial class Pawsway : Window
                                   Math.Max(area.Top,Math.Min(bottom,goal.Y))-py);
         double distance = delta.Length;
         double stop = following ? Span*.85 : 0;
-        if (distance <= stop + (following && mode == Mode.Sit ? 20 : .5)) {
+        if (distance <= stop + (following && mode == Mode.Sit ? 20 : .001)) {
+            pace = 0;
             if (following) {
                 mode = Mode.Sit;
                 if (!manual && still > 1) {
@@ -990,7 +1006,7 @@ sealed partial class Pawsway : Window
         }
         mode = Mode.Run;
         if (Math.Abs(delta.X)>2) facing.ScaleX = Math.Sign(delta.X);
-        double step = Math.Min(distance-stop,TravelSpeed*dt*(manual ? 1 : Slow)*(following ? 1.25 : 1));
+        double step = Stride(dt,distance-stop,TravelSpeed*(manual ? 1 : Slow)*(following ? 1.25 : 1));
         px = Math.Max(area.Left,Math.Min(right,px+delta.X/distance*step));
         py = Math.Max(area.Top,Math.Min(bottom,py+delta.Y/distance*step));
         phase += step/Span*12;

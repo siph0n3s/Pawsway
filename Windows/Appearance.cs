@@ -51,12 +51,15 @@ sealed partial class Pawsway
         if (Height!=height || Width!=width) {
             CancelChase();
             ReleasePet();
-            CancelTrip();
             nextRead = 0;
             // Physics uses a square centered on the wider or narrower artwork.
             if (!double.IsNaN(Height)) {
-                px += (Height-height)*dpi/2;
-                py += (Height-height)*dpi;
+                double delta = (Height-height)*dpi;
+                var offset = new System.Windows.Vector(delta/2,delta);
+                tripStart += offset;
+                tripTarget += offset;
+                px += offset.X;
+                py += offset.Y;
             }
             Width = width;
             Height = height;

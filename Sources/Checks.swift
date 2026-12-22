@@ -11,6 +11,7 @@ func runChecks() {
     checkEvents()
     checkFemmeActions()
     checkDesktop()
+    checkPhysics()
     checkBehavior()
     var m = Motion()
     let bounds = CGRect(x:-800,y:40,width:800,height:600)
@@ -50,10 +51,10 @@ func runChecks() {
         precondition(m.destination == nil && !m.following)
         m.advance(1/60,bounds:bounds,size:120,cursor:CGPoint(x:-900,y:800))
         precondition(m.x == -800 && m.y == 520 && m.tilt > 0)
-        m.release()
+        m.release(allowThrow:true)
         precondition(m.x == -800 && m.y == 520 && m.tilt == 0)
         for _ in 0..<8 { tick() }
-        precondition(m.reaction == .startle || m.mind.grabs >= 3)
+        precondition(m.outing.step == .fall || m.mode == .sit)
     }
     m.perform(6,cursor:cursor,bounds:bounds,size:120)
     for _ in 0..<56 { m.advance(1/60,bounds:bounds,size:120,cursor:m.cursorTarget ?? cursor) }
@@ -300,7 +301,7 @@ private func checkDesktop() {
         if let step = trip.step { seen.insert(step) }
         hidden = hidden || (trip.mask != nil && p.y >= b.minY)
     }
-    precondition(seen.isSuperset(of:[.approach,.climb,.walk,.perch,.jump,.hide,.fall,.ground]) && hidden)
+    precondition(seen.isSuperset(of:[.approach,.climb,.walk,.perch,.runup,.jump,.hide,.fall,.ground]) && hidden)
     trip.cancel()
     p = CGPoint(x:245,y:a.minY-112)
     tick(true)
@@ -400,7 +401,7 @@ private func checkFemmeActions() {
             seen.insert(action)
         }
     }
-    precondition(seen == Set(FemmeAction.allCases))
+    precondition(seen == Set(FemmeAction.allCases), "Missing actions \(Set(FemmeAction.allCases).subtracting(seen))")
     print("Femme Soule playback checks passed for all \(FemmeAction.allCases.count) actions.")
 }
 
@@ -473,4 +474,78 @@ private func checkEvents() {
     pet.respond(.bedtime)
     precondition(pet.mode == .grabbed)
     print("System reaction checks passed.")
+}
+
+private func checkPhysics() {
+    let area = CGRect(x:0,y:0,width:1800,height:1000)
+    let free = Desktop(areas:[area],windows:[])
+    for hz in [30,60,120,144] {
+        let dt = 1/Double(hz)
+        var pet = Motion()
+        pet.x = 200; pet.y = 400
+        pet.grab(at:.zero)
+        for f in 1...hz/3 {
+            pet.advance(dt,bounds:area,size:120,cursor:CGPoint(x:200+900*Double(f)*dt,y:400))
+        }
+        var stopped = pet
+        let hold = CGPoint(x:pet.x,y:pet.y)
+        for _ in 0..<hz/4 { stopped.advance(dt,bounds:area,size:120,cursor:hold) }
+        stopped.release(allowThrow:true)
+        precondition(!stopped.outing.active && stopped.mode == .sit)
+        pet.release(allowThrow:true)
+        precondition(pet.outing.step == .fall && pet.outing.userTrip)
+        for _ in 0..<hz { pet.advance(dt,bounds:area,size:120,cursor:hold) }
+        precondition(pet.outing.step == .ground && pet.y == 0 && abs(pet.x-hold.x-694)<12)
+        pet.grab(at:.zero)
+        precondition(!pet.outing.active)
+    }
+    var runner = Motion()
+    runner.perform(9,cursor:CGPoint(x:700,y:60),bounds:area,size:120)
+    var speeds = [Double]()
+    for _ in 0..<360 {
+        let prev = runner.x
+        runner.advance(1/60,bounds:area,size:120,cursor:CGPoint(x:700,y:60))
+        if runner.x > prev { speeds.append((runner.x-prev)*60) }
+    }
+    precondition(speeds.count > 30 && speeds[0]<speeds[20] && speeds.last!<speeds[20]*0.5)
+    var direction = 1.0
+    func land(_ height:Double) -> Double {
+        var trip = Excursion(), p = CGPoint(x:200,y:880-height)
+        trip.launch(CGPoint(x:350,y:0))
+        for _ in 0..<120 where trip.step == .fall {
+            _ = trip.update(1/60,world:free,area:area,size:120,position:&p,direction:&direction,canStart:false,dropped:false,speed:140)
+        }
+        let x = p.x
+        for _ in 0..<25 {
+            _ = trip.update(1/60,world:free,area:area,size:120,position:&p,direction:&direction,canStart:false,dropped:false,speed:140)
+        }
+        precondition(trip.step == .ground && p.x > x+25)
+        return trip.impact
+    }
+    precondition(land(700) > land(45)*2)
+    for size in [72.0,120,264] {
+        for ratio in [0.85,1.0,1.2] {
+            let box = CGRect(x:600,y:500,width:700,height:350)
+            var world = Desktop(areas:[area],windows:Ledge.visible([(1,box)],areas:[area],size:size))
+            var trip = Excursion()
+            var p = CGPoint(x:600-size*0.65,y:20)
+            func tick(_ drop:Bool = false) {
+                _ = trip.update(1/60,world:world,area:area,size:size,position:&p,direction:&direction,canStart:false,
+                                dropped:drop,speed:140,articulated:true,widthRatio:ratio)
+            }
+            trip.launch(.zero)
+            for _ in 0..<100 where trip.step == .fall { tick() }
+            precondition(trip.step == .climb && abs(p.x+size*(0.5+0.225*ratio)-600)<0.001)
+            for _ in 0..<100 where trip.step == .climb { tick() }
+            precondition(trip.step == .walk && abs(p.y+size*0.95-500)<0.001)
+            tick()
+            world.windows[0] = Ledge.visible([(1,box.offsetBy(dx:size*0.52,dy:0))],areas:[area],size:size)[0]
+            tick()
+            precondition(abs(trip.lean)>0.1)
+            world.windows[0] = Ledge.visible([(1,box.offsetBy(dx:-size,dy:0))],areas:[area],size:size)[0]
+            tick()
+            precondition(trip.step == .fall)
+        }
+    }
+    print("Physics checks passed at four frame rates, three sizes and three widths.")
 }
