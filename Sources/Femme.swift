@@ -400,7 +400,7 @@ func drawFemme(_ m:Motion,in c:CGContext) {
     let rhythm = running ? m.phase : (dancing ? dancePhase : (held ? t*2 * .pi : m.time*period))
     let breath = sin(rhythm)
     let gesture = m.gesture
-    let seatWeight = m.dangling ? FemmeGesture.perch(Int(m.phase/(2 * .pi)*Double(animationFrameCount)+1e-8)) : 1.0
+    let seatWeight = m.dangling ? BodyGesture.perch(Int(m.phase/(2 * .pi)*Double(animationFrameCount)+1e-8)) : 1.0
     let drop = gesture?.bend ?? (sleeping ? 66.0 : (seated ? 35*seatWeight : 0))
     let lift = running ? 5*stride*stride : (dancing ? 4*sin(2*dancePhase) : 0)
     let details = FemmeDetails(c:c)

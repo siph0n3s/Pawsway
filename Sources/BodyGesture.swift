@@ -1,14 +1,14 @@
 import Foundation
 
 // Each performance is sampled once per action, independently of display rate.
-enum FemmeAction: String, CaseIterable {
+enum BodyAction: String, CaseIterable {
     case startle = "Startle", sulk = "Sulk", listen = "Listen"
     case climb = "Climb", jump = "Jump", fall = "Fall", land = "Land"
     case stretch = "Stretch", wave = "Wave", sitDown = "SitDown", rise = "Rise"
 }
 
 extension Motion {
-    var performance: (FemmeAction,Int)? {
+    var performance: (BodyAction,Int)? {
         switch outing.step {
         case .climb, .cling: return (.climb,outing.frame)
         case .jump: return (.jump,outing.frame)
@@ -31,10 +31,10 @@ extension Motion {
     }
 }
 
-// All joint coordinates are in the original drawing's coordinate system.
-// The arms rotate around the elbows so raising a hand never shortens the sleeve.
-struct FemmeGesture {
-    let action: FemmeAction
+// Shared timing and expression channels. The leg and arm helpers below use
+// Femme's drawing coordinates. SmallPetPose maps the channels to paws and mittens.
+struct BodyGesture {
+    let action: BodyAction
     let u: Double
     var bend = 0.0, lean = 0.0, nod = 0.0, trail = 0.0
     var sit = 0.0, sleepy = 0.0, reach = 0.0, tuck = 0.0
@@ -52,7 +52,7 @@ struct FemmeGesture {
         return v*v*(3-2*v)
     }
 
-    init(_ action:FemmeAction, _ frame:Int) {
+    init(_ action:BodyAction, _ frame:Int) {
         self.action = action
         u = Double(frame)/Double(animationFrameCount-1)
         let t = u

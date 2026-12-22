@@ -7,22 +7,23 @@ let legacyCounts: [Motion.Mode:Int] = [
     .idle:24,.run:48,.sleep:24,.sit:24,.dance:60,.drink:192,.grabbed:120,.carry:48
 ]
 
-private func cycleSeconds(_ mode:Motion.Mode) -> Double {
+func cycleSeconds(_ mode:Motion.Mode, femme:Bool = true) -> Double {
     switch mode {
-    case .drink: return Motion.shotDuration
-    case .dance: return 2
+    case .drink: return femme ? Motion.shotDuration : 8
+    case .dance: return femme ? 2 : 1
     case .extraA, .extraB: return 3
     default: return 1
     }
 }
 
 // Both the live renderer and exported sprites sample the same pose timeline.
-func sampleMotion(_ mode:Motion.Mode, frame:Int, count:Int = animationFrameCount) -> Motion {
+func sampleMotion(_ mode:Motion.Mode, frame:Int, count:Int = animationFrameCount, femme:Bool = true) -> Motion {
     let progress = Double(frame)/Double(count)
     var m = Motion()
+    m.selectCharacter(femme:femme)
     m.mode = mode
     m.phase = progress * 2 * .pi
-    let duration = count == animationFrameCount ? cycleSeconds(mode) : (mode == .drink ? 8 : 1)
+    let duration = count == animationFrameCount ? cycleSeconds(mode,femme:femme) : (mode == .drink ? 8 : 1)
     m.actionTime = progress * duration
     m.time = mode == .drink ? m.actionTime : m.phase / (mode == .sleep ? 2 : 3)
     if count != animationFrameCount && mode == .sit && frame == count-1 { m.time = 3.63 }
@@ -30,23 +31,23 @@ func sampleMotion(_ mode:Motion.Mode, frame:Int, count:Int = animationFrameCount
 }
 
 extension Motion {
-    func femmePose() -> Motion {
+    func bodyPose() -> Motion {
         if let (action,index) = performance {
-            var pose = sampleMotion(.idle,frame:index)
+            var pose = sampleMotion(.idle,frame:index,femme:femme)
             pose.direction = direction
-            pose.gesture = FemmeGesture(action,index)
+            pose.gesture = BodyGesture(action,index)
             return pose
         }
         let progress: Double
         switch mode {
         case .run, .carry: progress = phase/(2 * .pi)
         case .idle, .sleep, .sit: progress = time*(mode == .sleep ? 2 : 3)/(2 * .pi)
-        case .drink,.extraA,.extraB: progress = min(1-1e-9,actionTime/cycleSeconds(mode))
-        default: progress = actionTime/cycleSeconds(mode)
+        case .drink,.extraA,.extraB: progress = min(1-1e-9,actionTime/cycleSeconds(mode,femme:femme))
+        default: progress = actionTime/cycleSeconds(mode,femme:femme)
         }
         let frame = Int((progress*Double(animationFrameCount)+1e-8).rounded(.down)) % animationFrameCount
         var pose = self
-        let sample = sampleMotion(mode,frame:frame)
+        let sample = sampleMotion(mode,frame:frame,femme:femme)
         pose.phase = sample.phase
         pose.actionTime = sample.actionTime
         pose.time = sample.time
@@ -59,17 +60,17 @@ let clipFiles = ["Idle","Run","Sleep","Sit","Dance","Drink","Grabbed","Carry","E
 let sheetColumns = 12
 let tileSize = 144
 
-private func writeSheet(_ mode:Motion.Mode, palette:Palette, url:URL, dangling:Bool = false, action:FemmeAction? = nil) throws {
-    let count = palette.isFemme || dangling ? animationFrameCount : legacyCounts[mode] ?? animationFrameCount
+private func writeSheet(_ mode:Motion.Mode, palette:Palette, url:URL, dangling:Bool = false, action:BodyAction? = nil) throws {
+    let count = animationFrameCount
     let rows = (count+sheetColumns-1)/sheetColumns
     let tile = tileSize
     try autoreleasepool {
         let c = CGContext(data:nil,width:tile*sheetColumns,height:tile*rows,bitsPerComponent:8,bytesPerRow:0,
             space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
         for i in 0..<count {
-            var m = sampleMotion(mode,frame:i,count:count)
+            var m = sampleMotion(mode,frame:i,count:count,femme:palette.isFemme)
             m.dangling = dangling
-            if let action { m.gesture = FemmeGesture(action,i) }
+            if let action { m.gesture = BodyGesture(action,i) }
             c.saveGState()
             c.translateBy(x:CGFloat(i%sheetColumns*tile),y:CGFloat((rows-1-i/sheetColumns)*tile))
             c.clip(to:CGRect(x:0,y:0,width:tile,height:tile))
@@ -88,13 +89,11 @@ func exportFrames() throws {
     for (index,palette) in Palette.all.enumerated() {
         let folder = URL(fileURLWithPath:"Windows/Skins").appendingPathComponent(skinFolders[index])
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
-        if palette.isFemme {
-            for action in FemmeAction.allCases {
-                try writeSheet(.idle,palette:palette,url:folder.appendingPathComponent(action.rawValue+".png"),action:action)
-            }
+        for action in BodyAction.allCases {
+            try writeSheet(.idle,palette:palette,url:folder.appendingPathComponent(action.rawValue+".png"),action:action)
         }
         try writeSheet(.sit,palette:palette,url:folder.appendingPathComponent("Dangle.png"),dangling:true)
-        for (i,mode) in animationClips.enumerated() where palette.isFemme || legacyCounts[mode] != nil {
+        for (i,mode) in animationClips.enumerated() {
             try writeSheet(mode,palette:palette,url:folder.appendingPathComponent(clipFiles[i]+".png"))
         }
     }

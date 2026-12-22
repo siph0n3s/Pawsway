@@ -15,8 +15,7 @@ if not exist "%FX%\csc.exe" (
 setlocal EnableDelayedExpansion
 set "assets="
 for %%S in (Mint Peach Lilac Frost FemmeSoule) do (
-  set "actions=Idle Run Sleep Sit Dance Drink Grabbed Carry Dangle"
-  if "%%S"=="FemmeSoule" set "actions=!actions! ExtraA ExtraB Climb Jump Fall Land Stretch Wave SitDown Rise Startle Sulk Listen"
+  set "actions=Idle Run Sleep Sit Dance Drink Grabbed Carry Dangle ExtraA ExtraB Climb Jump Fall Land Stretch Wave SitDown Rise Startle Sulk Listen"
   for %%A in (!actions!) do (
     if not exist "Skins\%%S\%%A.png" (
       echo Missing Skins\%%S\%%A.png. Extract the entire ZIP first.

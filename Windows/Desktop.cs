@@ -353,7 +353,7 @@ sealed partial class Pawsway
                     facing.ScaleX = x >= tripStart.X ? 1 : -1;
                     px = tripStart.X+(x-tripStart.X)*jump.X;
                     double headroom = Math.Max(0,Math.Min(tripStart.Y,edge)-w.Area.Top);
-                    double height = femme ? Math.Min(s,headroom/.85) : s;
+                    double height = Math.Min(s,headroom/.85);
                     py = tripStart.Y+(edge-tripStart.Y)*jump.X-height*jump.Y;
                     sway.Angle = -facing.ScaleX*jump.Angle*180/Math.PI;
                     if (done) {
@@ -362,7 +362,7 @@ sealed partial class Pawsway
                     }
                     break;
                 case Trip.Walk:
-                    if (femme && length < 2*dpi) mode = Mode.Idle;
+                    if (length < 2*dpi) mode = Mode.Idle;
                     facing.ScaleX = fromLeft ? 1 : -1;
                     double walked = (length-Math.Min(length,skid))*t+Math.Min(length,skid)*slide;
                     px = w.Left+(fromLeft ? walked : length-walked);
@@ -437,7 +437,7 @@ sealed partial class Pawsway
         }
         if (mode == Mode.Run) {
             double distance = (new Point(px,py)-previousPosition).Length;
-            phase += femme ? Math.Min(distance/Span*12,dt*21) : dt*12;
+            phase += Math.Min(distance/Span*12,dt*21);
         }
         remaining = 1;
         return true;

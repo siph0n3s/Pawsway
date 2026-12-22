@@ -1,7 +1,6 @@
 import AppKit
 
-func drawCharacter(_ live: Motion, _ palette: Palette, in c: CGContext) {
-    let m = palette.isFemme ? live.femmePose() : live
+func drawCharacter(_ m: Motion, _ palette: Palette, in c: CGContext) {
     let winter = palette.name == "Frost"
     let ink = palette.ink, snow = 0xFFFCF2, red = 0xEF4562, gold = 0xFFD054
     let glove = winter ? red : palette.fur
@@ -76,14 +75,15 @@ func drawCharacter(_ live: Motion, _ palette: Palette, in c: CGContext) {
         if dance { cat.mode = .run; cat.phase = t*2 * .pi }
         drawKitten(cat,palette,in:c)
     } else {
+        let pose = SmallPetPose(m,palette)
         let asleep = m.mode == .sleep
-        c.setAlpha(grabbed || m.dangling ? 0 : 0.16)
+        c.setAlpha(grabbed || m.dangling || pose?.airborne == true ? 0 : 0.16)
         oval(60,10,68,7,ink)
         c.setAlpha(1)
-        if asleep || m.mode == .sit {
-            c.translateBy(x:0,y:3)
-            c.scaleBy(x:1,y:asleep ? 0.73 : 0.88)
-        }
+        let sleep = asleep ? 1.0 : pose?.sleep ?? 0
+        let sit = m.mode == .sit ? 1.0 : pose?.sit ?? 0
+        c.translateBy(x:0,y:3*(sleep+sit))
+        c.scaleBy(x:1,y:1-0.27*sleep-0.12*sit)
         for s in [-1.0,1.0] {
             if m.dangling {
                 let swing = s*breath
@@ -102,17 +102,26 @@ func drawCharacter(_ live: Motion, _ palette: Palette, in c: CGContext) {
                 line(x-5,y-3,x+5,y-3,gold,2)
                 continue
             }
+            if let pose {
+                let foot = pose.foot(s)
+                box(51+foot.x-s,foot.y-7,18,17,6,ink)
+                continue
+            }
             box(51+s*(12+stride*9),9+max(0,s*stride*8),18,17,6,ink)
         }
-        c.translateBy(x:0,y:dance ? 0 : bob+breath)
+        c.translateBy(x:0,y:dance ? 0 : bob+breath+(pose?.lift ?? 0))
         oval(60,36,52,44,0x258599,3)
         box(33,17,54,10,5,snow)
         for y in [32.0,39] { oval(60,y,5,5,gold,1) }
+        c.saveGState()
+        c.translateBy(x:60,y:68)
+        c.rotate(by:pose?.head ?? 0)
+        c.translateBy(x:-60,y:-68)
         // Winter braids and antlers
         for s in [-1.0,1.0] {
             for i in 0..<3 {
                 let d = Double(i)
-                oval(60+s*(32+d*2)+(grabbed ? kick : stride)*d*2,59-d*10,17-d*2,16,palette.shade,2.5)
+                oval(60+s*(32+d*2)+(grabbed ? kick : stride)*d*2+(pose?.tail ?? 0)*d*0.22,59-d*10,17-d*2,16,palette.shade,2.5)
             }
             let x = 60+s*23
             for (width,tint) in [(10.0,ink),(5.0,gold)] {
@@ -127,7 +136,7 @@ func drawCharacter(_ live: Motion, _ palette: Palette, in c: CGContext) {
             let x = 60+s*15
             oval(x+s*6,61,10,5,0xFFA09A)
             if grabbed { oval(60+s*34,75,11,30,palette.fur,2); continue }
-            if asleep || dance || (drink && t>2.3 && t<4.2) || m.time.truncatingRemainder(dividingBy:3.7)>3.53 {
+            if asleep || dance || pose?.closed == true || (pose?.wink == true && s > 0) || (drink && t>2.3 && t<4.2) || m.time.truncatingRemainder(dividingBy:3.7)>3.53 {
                 line(x-5,67,x,69,ink,3)
                 line(x,69,x+5,67,ink,3)
             } else {
@@ -144,12 +153,13 @@ func drawCharacter(_ live: Motion, _ palette: Palette, in c: CGContext) {
         fill(palette.fur,2.4)
         oval(49,92,13,4,snow)
         star(84,85,9)
-        if !grabbed { oval(60,59,dance ? 12 : 7,dance ? 12 : 4,ink) }
+        if !grabbed { oval(60,59,dance ? 12 : 7,dance || pose?.surprised == true ? 12 : 4,ink) }
         if dance { oval(60,56,8,5,red) }
+        c.restoreGState()
         if !drink && !grabbed {
             for s in [-1.0,1.0] {
-                let x = 60+s*(dance ? 37 : 22-stride*6)
-                let y = dance ? 49+s*wave*12 : 32+s*stride*6
+                let x = 60+(pose?.hand(s).x ?? (s*(dance ? 37 : 22-stride*6)))
+                let y = pose?.hand(s).y ?? (dance ? 49+s*wave*12 : 32+s*stride*6)
                 line(60+s*18,37,x,y,ink,15)
                 line(60+s*18,37,x,y,0x258599,10)
                 oval(x,y,14,15,red,2)

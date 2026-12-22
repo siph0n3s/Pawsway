@@ -48,10 +48,15 @@ and their original sizes. Each PNG has 12 columns of 144 x 144 frames.
 Idle.png    Run.png      Sleep.png    Sit.png
 Dance.png   Drink.png    Grabbed.png  Carry.png
 
-Dangle.png is optional (144 frames, 1728 x 1728). Without it the pet uses Sit.png.
-Reopen settings and click the preview to load your skin. Older single-sheet
-2592 x 4320 PNGs also work directly in Skins. FemmeSoule has a separate
-22-file format. Run Start.cmd again after editing any built-in skin.
+All five built-ins use the same 22 sheets (144 frames each, 1728 x 1728).
+For custom skins, these extra PNGs are optional. Keep both signature gestures
+if you want the character to use them.
+
+Dangle     Climb     Jump     Fall     Land      Wave      Stretch
+Startle    Sulk      Listen   SitDown  Rise      ExtraA    ExtraB
+
+Reopen settings and click the preview to load your skin. Older folders and
+single 2592 x 4320 PNGs still work. Run Start.cmd after editing built-in skins.
 
 Hold Alt + Shift and press a top-row key or arrow.
 

@@ -196,10 +196,10 @@ struct Excursion {
 
     mutating func update(_ dt:Double, world:Desktop, area:CGRect, size:Double,
                          position p:inout CGPoint, direction:inout Double,
-                         canStart:Bool, dropped:Bool, speed:Double, articulated:Bool = false, widthRatio:Double = 1) -> Motion.Mode? {
+                         canStart:Bool, dropped:Bool, speed:Double, femme:Bool = false, widthRatio:Double = 1) -> Motion.Mode? {
         let s = size
-        let sole = articulated ? 0.95 : 0.93
-        let grip = 0.5+(articulated ? 0.225 : 0.41)*widthRatio
+        let sole = femme ? 0.95 : 0.93
+        let grip = 0.5+(femme ? 0.225 : 0.41)*widthRatio
         delay -= dt
         if !active {
             let near = world.windows.first { w in
@@ -323,7 +323,7 @@ struct Excursion {
             case .jump:
                 direction = x >= start.x ? 1 : -1
                 let headroom = max(0,min(start.y,edge)-w.area.minY)
-                let height = articulated ? min(s,headroom/0.85) : s
+                let height = min(s,headroom/0.85)
                 p = CGPoint(x:start.x+(x-start.x)*jump.x,y:max(w.area.minY,start.y+(edge-start.y)*jump.x-height*jump.y))
                 rotation = direction*jump.angle
                 if done {
@@ -331,14 +331,14 @@ struct Excursion {
                     begin(.walk,p,max(1.2,min(7,length/speed)))
                 }
             case .walk:
-                if articulated && length < 2 { mode = .idle }
+                if length < 2 { mode = .idle }
                 direction = fromLeft ? 1 : -1
                 let distance = (length-min(length,skid))*glide.x+min(length,skid)*slide
                 p = CGPoint(x:w.left+(fromLeft ? distance : length-distance),y:edge)
                 if done { skid = 0; fraction = fromLeft ? 1 : 0; begin(.perch,p,4.8) }
             case .perch:
                 mode = .sit
-                let depth = articulated ? 0.26*FemmeGesture.perch(frame) : 0.14
+                let depth = femme ? 0.26*BodyGesture.perch(frame) : 0.14
                 p = CGPoint(x:min(w.right-s,max(w.left,x+skid*slide)),y:edge+depth*s)
                 if slide >= 1 && skid != 0 {
                     fraction = min(1,max(0,(p.x-w.left)/max(1,length)))
@@ -356,7 +356,7 @@ struct Excursion {
             case .hide:
                 mode = .idle
                 let cover = Reaction.cover.pose(frame)
-                let offset = articulated ? 0.14*(1-phase/Double(animationFrameCount-1)) : 0
+                let offset = femme ? 0.14*(1-phase/Double(animationFrameCount-1)) : 0
                 p = CGPoint(x:x,y:edge+s*(cover.y-offset))
                 mask = w.frame
                 if done {

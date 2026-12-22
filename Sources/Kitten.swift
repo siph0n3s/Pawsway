@@ -37,6 +37,7 @@ func drawKitten(_ m: Motion, _ palette: Palette, in c: CGContext) {
     func curve(_ a: Double,_ b: Double,_ d: Double,_ e: Double,_ x: Double,_ y: Double) {
         c.addCurve(to: CGPoint(x:x,y:y),control1: CGPoint(x:a,y:b),control2: CGPoint(x:d,y:e))
     }
+    let pose = SmallPetPose(m,palette)
     let sleeping = m.mode == .sleep, running = m.mode == .run
     let sitting = m.mode == .sit
     let breath = sin(m.time * (sleeping ? 2 : 3))
@@ -47,15 +48,16 @@ func drawKitten(_ m: Motion, _ palette: Palette, in c: CGContext) {
     c.translateBy(x:3.6,y:0.6)
     c.scaleBy(x:0.94,y:0.94)
     if m.direction < 0 { c.translateBy(x: 120,y: 0); c.scaleBy(x: -1,y: 1) }
-    if !grabbed && !m.dangling {
+    if !grabbed && !m.dangling && pose?.airborne != true {
         c.setAlpha(0.16)
         oval(60,11,69,7,ink)
         c.setAlpha(1)
     }
-    if sleeping { c.translateBy(x:0,y:3); c.scaleBy(x:1,y:0.74) }
+    let sleep = sleeping ? 1.0 : pose?.sleep ?? 0
+    if sleep > 0 { c.translateBy(x:0,y:3*sleep); c.scaleBy(x:1,y:1-0.26*sleep) }
 
     // Curled tail and alternating steps
-    let tip = 44 + (grabbed ? 15*stride : 0) + 5*sin(m.time*3) + 4*stride
+    let tip = 44 + (grabbed ? 15*stride : 0) + 5*sin(m.time*3) + 4*stride + (pose?.tail ?? 0)
     for (width, tint) in [(15.0,ink),(9.0,shade)] {
         start(46,23)
         curve(20,12,5,tip+4,19,tip)
@@ -81,14 +83,20 @@ func drawKitten(_ m: Motion, _ palette: Palette, in c: CGContext) {
             oval(foot,h,8,5,0xFF9B98)
             continue
         }
+        if let pose {
+            let foot = pose.foot(side)
+            oval(60+foot.x,foot.y,17,12,side < 0 ? shade : fur,3)
+            continue
+        }
         oval(60+side*(13+12*stride), 16+max(0,side*stride*9),17,12,side < 0 ? shade : fur,3)
     }
-    if sitting { c.translateBy(x:0,y:3); c.scaleBy(x:1,y:0.88) }
-    c.translateBy(x:0,y:bob)
+    let sit = sitting ? 1.0 : pose?.sit ?? 0
+    if sit > 0 { c.translateBy(x:0,y:3*sit); c.scaleBy(x:1,y:1-0.12*sit) }
+    c.translateBy(x:0,y:bob+(pose?.lift ?? 0))
     oval(60,35,51,43,shade,3)
     oval(62,32,34,30,cream)
     for side in [-1.0,1.0] {
-        if grabbed || m.mode == .drink { continue }
+        if pose != nil || grabbed || m.mode == .drink { continue }
         oval(60+side*(21-6*stride),sitting ? 26 : 32+side*stride*5,13,17,fur,3)
     }
     oval(60,44,45,12,0xFF796C,2.6)
@@ -96,12 +104,13 @@ func drawKitten(_ m: Motion, _ palette: Palette, in c: CGContext) {
     oval(65,40,3,3,cream)
 
     // Independent head tilt, leaf stems and ears
+    c.saveGState()
     c.translateBy(x:60,y:68)
-    c.rotate(by: sitting ? 0.08*breath : 0.04*stride+0.025*breath)
+    c.rotate(by:(sitting ? 0.08*breath : 0.04*stride+0.025*breath)+(pose?.head ?? 0))
     c.translateBy(x:-60,y:-68)
     c.saveGState()
     c.translateBy(x:60,y:92)
-    c.rotate(by: 0.12*breath+0.23*stride)
+    c.rotate(by: 0.12*breath+0.23*stride+(pose?.leaf ?? 0))
     start(0,0); curve(-2,14,-14,16,-16,15); curve(-16,5,-9,1,0,0); paint(0x6AC972,2.6)
     start(0,0); curve(-1,13,8,20,19,19); curve(20,8,11,2,0,0); paint(0xB9EB65,2.6)
     c.restoreGState()
@@ -116,22 +125,39 @@ func drawKitten(_ m: Motion, _ palette: Palette, in c: CGContext) {
         start(x-4,81); curve(x-3,96,x+3,96,x+5,82); paint(0xFFACAA,0)
     }
     oval(62,56,57,24,cream)
-    if grabbed { c.restoreGState(); return }
+    if grabbed { c.restoreGState(); c.restoreGState(); return }
     let blink = m.time.truncatingRemainder(dividingBy:3.7) > 3.53
     for x in [46.0,78.0] {
         oval(x+(x<60 ? -8 : 8),59,11,6,0xFF9B98)
-        if sleeping || blink {
+        if sleeping || blink || pose?.closed == true || (pose?.wink == true && x > 60) {
             start(x-5,68); curve(x-3,64,x+3,64,x+5,68); paint(nil,3)
         } else {
             oval(x,68,10,14,ink)
             oval(x+1,71,4,4,0xFFFFFF)
         }
     }
-    start(55,60); curve(56,56,61,56,62,61); curve(63,56,68,56,69,60); paint(nil,2.2)
+    if pose?.surprised == true { oval(62,56,7,9,ink) }
+    else { start(55,60); curve(56,56,61,56,62,61); curve(63,56,68,56,69,60); paint(nil,2.2) }
     oval(62,62,5,3,ink)
     if sleeping {
         start(96,99); c.addLine(to: CGPoint(x:106,y:99))
         c.addLine(to: CGPoint(x:96,y:88)); c.addLine(to: CGPoint(x:106,y:88)); paint(nil,3)
+    }
+    c.restoreGState()
+    if let pose {
+        for side in [-1.0,1.0] {
+            let hand = pose.hand(side)
+            let x = 60+hand.x
+            for (tint,width) in [(ink,14.0),(fur,9.0)] {
+                start(60+side*18,35)
+                c.addQuadCurve(to:CGPoint(x:x,y:hand.y),control:CGPoint(x:60+side*28,y:30+0.35*(hand.y-32)))
+                c.setStrokeColor(color(tint))
+                c.setLineWidth(width)
+                c.strokePath()
+            }
+            oval(x,hand.y,14,15,fur,2.5)
+            if hand.y > 48 { oval(x,hand.y,7,6,0xFF9B98) }
+        }
     }
     c.restoreGState()
 }

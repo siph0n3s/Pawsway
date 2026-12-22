@@ -16,7 +16,7 @@ final class PetView: NSView {
                              width:mask.width/(s*look.ratio),height:mask.height/s))
             c.clip(using:.evenOdd)
         }
-        let articulated = palette.isFemme && motion.performance != nil
+        let articulated = motion.performance.map { sheet?.supports($0.0) ?? true } ?? false
         if motion.outing.rotation != 0 && (!articulated || motion.outing.step == .ground) {
             c.translateBy(x:60,y:60)
             c.rotate(by:motion.outing.rotation)
@@ -35,7 +35,7 @@ final class PetView: NSView {
         }
         c.translateBy(x:-60,y:-10)
         if let sheet { sheet.draw(motion,in:c) }
-        else { drawCharacter(motion,palette,in:c) }
+        else { drawCharacter(motion.bodyPose(),palette,in:c) }
         switch motion.cue {
         case .bedtime:
             if motion.direction < 0 { c.translateBy(x:120,y:0); c.scaleBy(x:-1,y:1) }
@@ -127,6 +127,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func loadPersonality() {
         let name = pet.sheet?.url.lastPathComponent
         let key = "bond."+(name.map { "custom."+$0 } ?? "builtin."+pet.palette.name)
+        pet.motion.hasExtras = pet.sheet?.hasExtras ?? true
         guard key != bondKey else { return }
         saveBond()
         let legacy = bondKey == nil ? defaults.object(forKey:"bond") as? Double : nil

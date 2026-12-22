@@ -81,6 +81,12 @@ The menus are in Russian. On Mac, click a preview in settings. On Windows, open 
 
 The five built-in characters are Mint, Peach, Lilac, Frost and Femme Soule. Selecting Frost starts a four-second dance followed by a water break. Select Frost again to replay it.
 
+### Shared movements and signature gestures
+
+All five built-in characters have 22 animation sheets with 144 frames each. They share climbing, jumping, falling, landing, waving, stretching, sitting down, standing up, startling, sulking and listening. Each character also has two signature gestures. Mint sniffs the air or reaches toward its sprout, Peach nuzzles its paws or kneads, Lilac nods off or curls its tail, Frost warms her mittens or conducts, and Femme Soule has her own expressive poses.
+
+![Shared movements followed by the two signature gestures for Mint, Peach, Lilac, Frost and Femme Soule](Movements.png)
+
 ### Femme Soule movements
 
 [Watch the 38-second preview](Femme-Motion.mp4). Select Femme Soule with the shortcut modifier and F. Press the same modifier with 7 to watch her wake up and stretch, or 8 to see her sit down and stand up. Leave the pointer still to give her a chance to wave.
@@ -95,19 +101,17 @@ Choose **Прогуляться по окнам сейчас** with two clear wi
 
 Each folder represents one character. Each transparent PNG contains a single action, with 12 frames per row. Frames measure 144 × 144 pixels and run from left to right, starting at the top left. The first frame of `Idle.png` supplies the thumbnail.
 
-| File | Frames | Image size |
-| --- | ---: | --- |
-| Idle.png | 24 | 1728 × 288 |
-| Run.png | 48 | 1728 × 576 |
-| Sleep.png | 24 | 1728 × 288 |
-| Sit.png | 24 | 1728 × 288 |
-| Dance.png | 60 | 1728 × 720 |
-| Drink.png | 192 | 1728 × 2304 |
-| Grabbed.png | 120 | 1728 × 1440 |
-| Carry.png | 48 | 1728 × 576 |
-| Dangle.png (optional) | 144 | 1728 × 1728 |
+The current format uses 1728 × 1728 PNG sheets with 144 frames per action. For a custom skin, keep at least the first eight files. Include optional sheets to replace the fallback poses.
 
-Mint, Peach, Lilac and Frost use this layout. The built-in [FemmeSoule](Windows/Skins/FemmeSoule) has a dedicated layout with 22 sheets of 144 frames each, including Climb, Jump, Fall, Land, Stretch, Wave, SitDown, Rise, Listen, Sulk and Startle. Custom folders need the original eight actions. Without Dangle.png, they use Sit.png on window edges. Older 2592 × 4320 single-sheet PNGs still work directly inside Skins.
+| Group | PNG filenames without the extension |
+| --- | --- |
+| Required | Idle, Run, Sleep, Sit, Dance, Drink, Grabbed, Carry |
+| Window and air | Dangle, Climb, Jump, Fall, Land |
+| Reactions | Wave, Stretch, Startle, Sulk, Listen |
+| Transitions | SitDown, Rise |
+| Signature gestures (include both) | ExtraA, ExtraB |
+
+Legacy folders with the original frame counts (24, 48, 24, 24, 60, 192, 120 and 48 in the required order) still work. Older 2592 × 4320 single-sheet PNGs still work directly inside Skins.
 
 Windows embeds the five built-in folders when you run Start.cmd. Rebuild after editing built-in artwork. Custom skins load directly from disk.
 

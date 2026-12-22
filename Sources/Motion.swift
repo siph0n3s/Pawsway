@@ -3,13 +3,14 @@ import Foundation
 struct Motion {
     enum Mode { case idle, run, sleep, sit, dance, drink, grabbed, carry, angry, extraA, extraB }
     var mode = Mode.idle
-    private var femme = false
+    private(set) var femme = false
+    var hasExtras = true
     static let shotDuration = 4.8
     private var drinkDuration: Double { femme ? Self.shotDuration : 8 }
     var mind = Temperament()
     var outing = Excursion()
     var dangling = false
-    var gesture: FemmeGesture?
+    var gesture: BodyGesture?
     var desktop: Desktop?
     private var justDropped = false
     mutating func visitWindows() {
@@ -121,8 +122,8 @@ struct Motion {
         mode = .idle
         remaining = 1.2
     }
-    var chairTransition: (FemmeAction,Int)? {
-        guard femme, mode == .sit, reaction == nil, !following else { return nil }
+    var chairTransition: (BodyAction,Int)? {
+        guard mode == .sit, reaction == nil, !following else { return nil }
         if !outing.active && actionTime < 0.64 {
             return (.sitDown,Int(actionTime/0.64*Double(animationFrameCount)))
         }
@@ -134,7 +135,6 @@ struct Motion {
     }
     var preferredRate: Int {
         if chairTransition != nil { return 60 }
-        if femme && outing.landing { return 60 }
         if outing.active { return outing.rate }
         if reaction != nil { return 60 }
         switch mode {
@@ -253,7 +253,7 @@ struct Motion {
             remaining = 3
             return
         }
-        if femme, let extra = mind.extra(roll:Double.random(in:0..<1),choice:Double.random(in:0..<1)) {
+        if hasExtras, let extra = mind.extra(roll:Double.random(in:0..<1),choice:Double.random(in:0..<1)) {
             mode = extra
             remaining = 3
             return
@@ -360,7 +360,7 @@ struct Motion {
                 !mind.tired && (mode == .run || mode == .idle || mode == .sit)
             let wasActive = outing.active
             let result = outing.update(dt,world:world,area:Desktop.flip(bounds),size:size,
-                position:&point,direction:&direction,canStart:available,dropped:justDropped,speed:speed,articulated:femme,widthRatio:widthRatio)
+                position:&point,direction:&direction,canStart:available,dropped:justDropped,speed:speed,femme:femme,widthRatio:widthRatio)
             justDropped = false
             if let result {
                 if !wasActive {
@@ -376,7 +376,7 @@ struct Motion {
                 if dangling { time = Double(outing.frame)*2 * .pi/(3*Double(animationFrameCount)) }
                 if mode == .run {
                     let distance = hypot(point.x-x,point.y+y+size)
-                    phase += femme ? min(distance/size*12,dt*21) : dt*12
+                    phase += min(distance/size*12,dt*21)
                 }
                 x = point.x
                 y = -point.y-size

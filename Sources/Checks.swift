@@ -9,7 +9,7 @@ func runChecks() {
     precondition(PetLook([900,50,9,-1]).values == [220,85,0,0])
     precondition(PetLook([1,2]) == PetLook())
     checkEvents()
-    checkFemmeActions()
+    checkBodyActions()
     checkDesktop()
     checkPhysics()
     checkBehavior()
@@ -82,7 +82,7 @@ func runChecks() {
         }
         precondition(abs(drag.actionTime-1)<0.00001)
         drag.release()
-        precondition(drag.preferredRate == 20)
+        precondition(drag.preferredRate == 60 && drag.chairTransition?.0 == .sitDown)
         drag.mode = .sleep
         precondition(drag.preferredRate == 12)
     }
@@ -92,15 +92,36 @@ func runChecks() {
     precondition(clipFiles.count == animationClips.count)
     for (i,name) in skinFolders.enumerated() {
         let folder = folders.first { $0.lastPathComponent == name }!
-        if Palette.all[i].isFemme {
-            for clip in clipFiles {
-                autoreleasepool {
-                    let url = folder.appendingPathComponent(clip+".png")
-                    precondition(SkinSheet.read(url,columns:sheetColumns,count:animationFrameCount) != nil)
-                }
+        autoreleasepool {
+            let names = clipFiles + ["Dangle"] + BodyAction.allCases.map { $0.rawValue }
+            for file in names {
+                let url = folder.appendingPathComponent(file+".png")
+                precondition(SkinSheet.read(url,columns:sheetColumns,count:animationFrameCount) != nil, url.path)
             }
-        } else {
-            autoreleasepool { precondition(SkinSheet(folder)?.pages.count == SkinSheet.clips.count) }
+            guard let sheet = SkinSheet(folder) else { preconditionFailure(name) }
+            precondition(sheet.hasExtras && BodyAction.allCases.allSatisfy(sheet.supports))
+            let canvas = CGContext(data:nil,width:120,height:120,bitsPerComponent:8,bytesPerRow:480,
+                space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
+            var actor = Motion()
+            actor.selectCharacter(femme:Palette.all[i].isFemme)
+            func checkFrame() {
+                canvas.clear(CGRect(x:0,y:0,width:120,height:120))
+                sheet.draw(actor,in:canvas)
+                let pixels = canvas.data!.assumingMemoryBound(to:UInt8.self)
+                precondition((0..<14400).contains { pixels[$0*4+3] > 80 },name)
+            }
+            for mode in animationClips {
+                actor.mode = mode
+                actor.actionTime = 1.5
+                checkFrame()
+            }
+            actor.mode = .idle
+            for kind in [Reaction.startle,.sulk,.listen,.joy,.stretch,.inspect] {
+                actor.reaction = kind
+                actor.actionTime = kind.duration/2
+                precondition(actor.bodyPose().gesture != nil)
+                checkFrame()
+            }
         }
     }
     precondition(SkinSheet(URL(fileURLWithPath:"README.md")) == nil)
@@ -119,8 +140,10 @@ func runChecks() {
     precondition(animationFrameCount == 144)
     for clip in animationClips {
         for index in 0..<animationFrameCount {
-            let sample = sampleMotion(clip,frame:index)
-            let pose = sample.femmePose()
+            var sample = sampleMotion(clip,frame:index)
+            sample.remaining = 4
+            if clip == .sit { sample.actionTime += 1 }
+            let pose = sample.bodyPose()
             precondition(abs(sample.phase-pose.phase)<0.00001)
         }
     }
@@ -135,6 +158,7 @@ func runChecks() {
     precondition(bold.extra(roll:0,choice:0.3) == nil)
     character.selectCharacter(femme:false)
     precondition(character.mode == .idle)
+    character.hasExtras = false
     for _ in 0..<100 {
         character.rest()
         precondition(character.mode != .extraA && character.mode != .extraB)
@@ -240,7 +264,7 @@ private func checkBehavior() {
     var bored = Motion()
     bored.mind.boredom = 80
     bored.rest()
-    precondition(bored.mode == .dance && bored.mind.boredom < 10)
+    precondition([Motion.Mode.dance,.extraA,.extraB].contains(bored.mode) && bored.mind.boredom < 80)
     var attached = Temperament()
     attached.bond = 95
     precondition(attached.interested && !Temperament().interested)
@@ -338,14 +362,10 @@ private func checkDesktop() {
     print("Desktop checks passed: two displays, occlusion, traversal, moving and minimized windows.")
 }
 
-private func checkFemmeActions() {
-    for action in FemmeAction.allCases {
-        autoreleasepool {
-            let url = URL(fileURLWithPath:"Windows/Skins/FemmeSoule/"+action.rawValue+".png")
-            precondition(SkinSheet.read(url,columns:sheetColumns,count:animationFrameCount) != nil)
-        }
+private func checkBodyActions() {
+    for action in BodyAction.allCases {
         for i in 0..<animationFrameCount {
-            let pose = FemmeGesture(action,i)
+            let pose = BodyGesture(action,i)
             for side in [-1.0,1.0] {
                 let (elbow,hand) = pose.arm(side)
                 let (knee,ankle,_) = pose.leg(side)
@@ -355,24 +375,28 @@ private func checkFemmeActions() {
             }
         }
     }
-    let impact = FemmeGesture(.fall,animationFrameCount-1)
-    let landing = FemmeGesture(.land,0)
+    let impact = BodyGesture(.fall,animationFrameCount-1)
+    let landing = BodyGesture(.land,0)
     for s in [-1.0,1.0] {
         precondition(impact.arm(s) == landing.arm(s))
         precondition(impact.leg(s) == landing.leg(s))
     }
+    for palette in Palette.all { checkPlayback(palette) }
+}
+
+private func checkPlayback(_ palette:Palette) {
     let area = CGRect(x:0,y:20,width:960,height:520)
     let work = Desktop.flip(area)
     let surfaces = Ledge.visible([(1,CGRect(x:258,y:-310,width:268,height:244)),
                                   (2,CGRect(x:625,y:-358,width:265,height:236))],areas:[work],size:150)
     var m = Motion()
-    m.selectCharacter(femme:true)
+    m.selectCharacter(femme:palette.isFemme)
     m.x = 36
     m.y = 20
     let cursor = CGPoint(x:235,y:110)
     m.perform(7,cursor:cursor,bounds:area,size:150)
     m.remaining = 0.65
-    var seen = Set<FemmeAction>()
+    var seen = Set<BodyAction>()
     for i in 0..<1800 {
         if i == 402 {
             m.desktop = Desktop(areas:[work],windows:surfaces)
@@ -382,7 +406,7 @@ private func checkFemmeActions() {
         if let (action,index) = m.performance {
             seen.insert(action)
             precondition((0..<animationFrameCount).contains(index))
-            let sample = m.femmePose()
+            let sample = m.bodyPose()
             precondition(sample.gesture?.action == action && sample.direction == m.direction)
             precondition(m.preferredRate >= 60)
         }
@@ -401,8 +425,8 @@ private func checkFemmeActions() {
             seen.insert(action)
         }
     }
-    precondition(seen == Set(FemmeAction.allCases), "Missing actions \(Set(FemmeAction.allCases).subtracting(seen))")
-    print("Femme Soule playback checks passed for all \(FemmeAction.allCases.count) actions.")
+    precondition(seen == Set(BodyAction.allCases), "Missing actions \(Set(BodyAction.allCases).subtracting(seen))")
+    print("\(palette.name) playback checks passed for all \(BodyAction.allCases.count) actions.")
 }
 
 private func checkEvents() {
@@ -531,7 +555,7 @@ private func checkPhysics() {
             var p = CGPoint(x:600-size*0.65,y:20)
             func tick(_ drop:Bool = false) {
                 _ = trip.update(1/60,world:world,area:area,size:size,position:&p,direction:&direction,canStart:false,
-                                dropped:drop,speed:140,articulated:true,widthRatio:ratio)
+                                dropped:drop,speed:140,femme:true,widthRatio:ratio)
             }
             trip.launch(.zero)
             for _ in 0..<100 where trip.step == .fall { tick() }

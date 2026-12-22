@@ -286,9 +286,8 @@ sealed partial class Pawsway : Window
                 for (int i=0; i<SkinNames.Length; i++) {
                     window.LoadSkin(i);
                     window.DrawFrame((int)Mode.Dangle,FramesPerClip-1);
-                    int clips = i == FemmeIndex ? ClipCount : LegacyCounts.Length;
-                    for (int k=0; k<clips; k++)
-                        window.DrawFrame(k,Frames(i,k)-1);
+                    for (int k=0; k<ClipCount; k++)
+                        window.DrawFrame(k,FramesPerClip-1);
                 }
                 window.CheckSkinMenu();
                 window.CheckBehavior();
@@ -461,9 +460,9 @@ sealed partial class Pawsway : Window
         return new string[0];
     }
 
-    static int Frames(int index,int clip)
+    bool HasClip(Mode action)
     {
-        return index == FemmeIndex || clip == (int)Mode.Dangle ? FramesPerClip : LegacyCounts[clip];
+        return currentFile==null || (customPages!=null && customPages[(int)action]!=null);
     }
 
     static Stream OpenSheet(int index,int clip,string file)
@@ -476,12 +475,14 @@ sealed partial class Pawsway : Window
         return stream;
     }
 
-    static void ValidateSheet(BitmapSource sheet,int index,int clip,string file)
+    static void ValidateSheet(BitmapSource sheet,int clip,string file)
     {
         bool legacy = file != null && !Directory.Exists(file);
         int width = (legacy ? Columns : PageColumns)*Side;
-        int height = (legacy ? 30 : (Frames(index,clip)+PageColumns-1)/PageColumns)*Side;
-        if (sheet.PixelWidth != width || sheet.PixelHeight != height)
+        int height = (legacy ? 30 : FramesPerClip/PageColumns)*Side;
+        bool oldPage = file!=null && !legacy && clip<LegacyCounts.Length &&
+            sheet.PixelHeight==(LegacyCounts[clip]+PageColumns-1)/PageColumns*Side;
+        if (sheet.PixelWidth != width || (sheet.PixelHeight != height && !oldPage))
             throw new InvalidDataException(((Mode)clip)+": PNG "+width+" × "+height);
     }
 
@@ -490,7 +491,7 @@ sealed partial class Pawsway : Window
     {
         using (var stream = OpenSheet(index,0,file)) {
             var frame = new PngBitmapDecoder(stream,BitmapCreateOptions.None,BitmapCacheOption.OnDemand).Frames[0];
-            ValidateSheet(frame,index,0,file);
+            ValidateSheet(frame,0,file);
             var crop = new CroppedBitmap(frame,new Int32Rect(0,0,Side,Side));
             var source = new FormatConvertedBitmap(crop,PixelFormats.Pbgra32,null,0);
             var format = System.Drawing.Imaging.PixelFormat.Format32bppPArgb;
@@ -736,16 +737,17 @@ sealed partial class Pawsway : Window
 
     // Built-ins stream from the executable. Keep custom pages in memory so
     // replacing a folder during playback cannot interrupt the active skin.
-    BitmapSource[] customPages;
+    byte[][] customPages;
+    int[] customCounts;
     int atlasSkin;
     bool paged;
-    BitmapSource ReadSheet(int index,int clip,string file = null)
+    BitmapSource ReadSheet(int index,int clip,string file = null,byte[] bytes = null)
     {
         BitmapSource sheet;
-        using (var stream = OpenSheet(index,clip,file)) {
+        using (var stream = bytes==null ? OpenSheet(index,clip,file) : new MemoryStream(bytes,false)) {
             var decoder = new PngBitmapDecoder(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
             sheet = decoder.Frames[0];
-            ValidateSheet(sheet,index,clip,file);
+            ValidateSheet(sheet,clip,file);
             sheet.Freeze();
         }
         BitmapSource source = sheet;
@@ -760,13 +762,23 @@ sealed partial class Pawsway : Window
     {
         const int side = Side;
         var source = ReadSheet(index,0,file);
-        BitmapSource[] pages = null;
+        byte[][] pages = null;
+        int[] counts = null;
         if (file != null && Directory.Exists(file)) {
-            pages = new BitmapSource[(int)Mode.Dangle+1];
-            pages[0] = source;
-            for (int i=1; i<LegacyCounts.Length; i++) pages[i] = ReadSheet(index,i,file);
-            if (File.Exists(Path.Combine(file,"Dangle.png")))
-                pages[(int)Mode.Dangle] = ReadSheet(index,(int)Mode.Dangle,file);
+            // Retain compressed custom sheets. Only the two active atlases are decoded.
+            pages = new byte[(int)Mode.Dangle+1][];
+            counts = new int[pages.Length];
+            for (int i=0; i<pages.Length; i++) {
+                if (i==(int)Mode.Angry) continue;
+                string path = Path.Combine(file,((Mode)i)+".png");
+                if (i>=LegacyCounts.Length && !File.Exists(path)) continue;
+                pages[i] = File.ReadAllBytes(path);
+                using (var stream = new MemoryStream(pages[i],false)) {
+                    var pageInfo = new PngBitmapDecoder(stream,BitmapCreateOptions.None,BitmapCacheOption.OnDemand).Frames[0];
+                    ValidateSheet(pageInfo,i,file);
+                    counts[i] = pageInfo.PixelHeight==Side*PageColumns ? FramesPerClip : LegacyCounts[i];
+                }
+            }
         }
         var image = new WriteableBitmap(side,side,96,96,PixelFormats.Pbgra32,null);
         var buffer = new byte[side*side*4];
@@ -777,6 +789,7 @@ sealed partial class Pawsway : Window
         tile = side;
         atlasSkin = index;
         customPages = pages;
+        customCounts = counts;
         paged = file == null || pages != null;
         for (int i=1; i<LegacyCounts.Length; i++)
             offsets[i] = offsets[i-1]+LegacyCounts[i-1];
@@ -796,8 +809,8 @@ sealed partial class Pawsway : Window
         if (slot == displayed && (!paged || page == clip)) return;
         int columns = paged ? PageColumns : Columns;
         if (paged && page != clip) {
-            var nextAtlas = customPages != null ? customPages[clip] :
-                (clip == previousPage ? previousAtlas : ReadSheet(atlasSkin,clip));
+            var nextAtlas = clip == previousPage ? previousAtlas :
+                ReadSheet(atlasSkin,clip,currentFile,customPages==null ? null : customPages[clip]);
             previousAtlas = atlas;
             previousPage = page;
             atlas = nextAtlas;
@@ -818,7 +831,7 @@ sealed partial class Pawsway : Window
             remaining = 3;
             return;
         }
-        if (femme && extraDelay<=0 && energy>32 && random.NextDouble()<.18+boredom/190+curiosity/420) {
+        if (HasClip(Mode.ExtraA) && HasClip(Mode.ExtraB) && extraDelay<=0 && energy>32 && random.NextDouble()<.18+boredom/190+curiosity/420) {
             double playful = (mood-60)/85+bond/300+(still>3 ? .15 : 0);
             double bias = lastExtra==Mode.ExtraA ? -.26 : lastExtra==Mode.ExtraB ? .26 : 0;
             mode = random.NextDouble()<Math.Max(.06,Math.Min(.94,playful+bias)) ? Mode.ExtraA : Mode.ExtraB;
@@ -842,12 +855,12 @@ sealed partial class Pawsway : Window
     }
 
     double sitTime;
-    bool SittingDown { get { return femme && mode == Mode.Sit && !following && !reaction.HasValue &&
+    bool SittingDown { get { return HasClip(Mode.SitDown) && mode == Mode.Sit && !following && !reaction.HasValue &&
         trip == Trip.None && sitTime < .64; } }
     double ChairTimeLeft { get { return trip == Trip.Ground ? duration-elapsed : remaining; } }
-    bool Rising { get { return femme && mode == Mode.Sit && !following && !reaction.HasValue &&
+    bool Rising { get { return HasClip(Mode.Rise) && mode == Mode.Sit && !following && !reaction.HasValue &&
         (trip == Trip.None || trip == Trip.Ground) && !settling && !(released && grabs >= 3) && ChairTimeLeft < .56; } }
-    bool Landing { get { return femme && trip == Trip.Ground && elapsed < LandTime; } }
+    bool Landing { get { return HasClip(Mode.Land) && trip == Trip.Ground && elapsed < LandTime; } }
 
     bool DrawPerformance()
     {
@@ -867,6 +880,7 @@ sealed partial class Pawsway : Window
             double t = 1-remaining/poses[(int)reaction.Value,0].Duration;
             frame = (int)(t*FramesPerClip);
         } else return false;
+        if (!HasClip(action)) return false;
         // These poses already include the lean, reach and weight shift.
         if (trip!=Trip.Ground) sway.Angle = 0;
         shift.Y = 0;
@@ -902,8 +916,8 @@ sealed partial class Pawsway : Window
             }
         }
         Schedule();
-        if (femme && DrawPerformance()) return;
-        if (trip == Trip.Perch && (currentFile == null || (customPages != null && customPages[(int)Mode.Dangle] != null))) {
+        if (DrawPerformance()) return;
+        if (trip == Trip.Perch && HasClip(Mode.Dangle)) {
             DrawFrame((int)Mode.Dangle,TripFrame);
             return;
         }
@@ -920,7 +934,7 @@ sealed partial class Pawsway : Window
             case Mode.Drink: progress = (DrinkDuration-remaining)/DrinkDuration; break;
             default: progress = now*(mode == Mode.Sleep ? 2 : 3)/(2*Math.PI) % 1; break;
         }
-        int count = Frames(atlasSkin,clip);
+        int count = customCounts!=null ? customCounts[clip] : paged ? FramesPerClip : LegacyCounts[clip];
         int frame = Math.Min(count-1,Math.Max(0,(int)(progress*count)));
         DrawFrame(clip,frame);
     }
