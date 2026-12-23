@@ -114,6 +114,27 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let events = SystemEvents()
     var eventTimer: Timer?
     private var autoHidden = false
+    private var menuOpen = false
+    var alwaysOnTop: Bool { pet.motion.alwaysOnTop }
+
+    private func updateLevel() {
+        // Keep the system pointer and Pawsway's own controls accessible.
+        let high = alwaysOnTop && !menuOpen && editor?.isKeyWindow != true && NSApp.modalWindow == nil
+        let level = high ? NSWindow.Level(rawValue:Int(CGWindowLevelForKey(.cursorWindow))-1) : .floating
+        if panel.level != level { panel.level = level }
+    }
+
+    func menuWillOpen(_ menu:NSMenu) { menuOpen = true; updateLevel() }
+    func menuDidClose(_ menu:NSMenu) { menuOpen = false; updateLevel() }
+
+    @objc func togglePriority(_ sender:NSMenuItem) {
+        pet.motion.alwaysOnTop.toggle()
+        defaults.set(alwaysOnTop,forKey:"alwaysOnTop")
+        sender.state = alwaysOnTop ? .on : .off
+        sender.menu?.item(withTitle:"Реакции")?.submenu = eventsMenu()
+        updateLevel()
+        if eventTimer != nil { _ = updateVisibility() }
+    }
     var nextWindowRead = 0.0
     private var useWindows: Bool { !defaults.bool(forKey:"ignoreWindows") }
     private var nextClockCheck = 0.0
@@ -145,7 +166,8 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        panel.level = .floating
+        pet.motion.alwaysOnTop = defaults.bool(forKey:"alwaysOnTop")
+        updateLevel()
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
@@ -234,12 +256,19 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         showPanel()
     }
 
-    func pollEvents() {
-        if events.shouldHide() && pet.motion.mode != .grabbed {
+    private func updateVisibility() -> Bool {
+        guard eventTimer != nil else { return false }
+        if !alwaysOnTop && pet.motion.mode != .grabbed && events.shouldHide() {
             if !autoHidden { autoHidden = true; hidePanel() }
-            return
+            return false
         }
+        updateLevel()
         if autoHidden { autoHidden = false; showPanel() }
+        return true
+    }
+
+    func pollEvents() {
+        guard updateVisibility() else { return }
         pet.motion.respond(events.sample())
         pet.motion.mind.night = events.sleepTime
         if pet.motion.cue == .birthday {
@@ -253,6 +282,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pet.motion.previousCursor = nil
         nextClockCheck = 0
         nextWindowRead = 0
+        updateLevel()
         panel.orderFrontRegardless()
         tick()
     }
@@ -313,6 +343,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         _ = item("Открыть папку Skins…",#selector(openSkins),in:menu)
         menu.addItem(.separator())
+        item("Всегда поверх окон",#selector(togglePriority(_:)),in:menu).state = alwaysOnTop ? .on : .off
         item("Играть с окнами",#selector(toggleWindows),in:menu).state = useWindows ? .on : .off
         if useWindows { _ = item("Прогуляться по окнам сейчас",#selector(visit),in:menu) }
         item("Реакции",nil,in:menu).submenu = eventsMenu()

@@ -9,6 +9,11 @@ For later launches, open Pawsway.exe.
 Right-click the tray icon or press Alt + Shift + 3. Open Персонаж (Character)
 and click a thumbnail to switch. The selection persists across launches.
 
+Turn on Всегда поверх окон in the main menu for maximum window priority.
+It suspends automatic hiding and hiding behind windows for all skins.
+Manual hide still works. Turn it off to restore your previous settings.
+Use borderless mode if a game in exclusive full screen covers the pet.
+
 Open Внешний вид… (Appearance) for live size (60-220%), width (85-120%),
 shadow and glow controls. Type a percentage or use the sliders. Для Фамм
 sets Femme Soule to 130% size, 110% width and 70% shadow. Сбросить restores

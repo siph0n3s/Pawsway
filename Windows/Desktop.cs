@@ -45,6 +45,7 @@ sealed partial class Pawsway
     readonly List<Rect> areas = new List<Rect>();
     double nextRead;
     bool useWindows = true, requested, dropped, userTrip;
+    bool alwaysOnTop;
 
     void ScanDesktop()
     {
@@ -275,6 +276,7 @@ sealed partial class Pawsway
         bool drop = dropped;
         dropped = false;
         if (trip == Trip.None && !StartTrip(area,drop)) return false;
+        if (alwaysOnTop && trip==Trip.HideBehind) Fall();
         var w = ledges.Find(item => item.Id == support);
         if (support != IntPtr.Zero && w == null) Fall();
         if (trip==Trip.Fall && elapsed==0) {
@@ -389,7 +391,8 @@ sealed partial class Pawsway
                             nextWindow = next.Id;
                             fraction = Math.Max(0,Math.Min(1,(px-w.Left)/Math.Max(1,length)));
                             BeginTrip(Trip.Runup,.48);
-                        } else { mode = Mode.Idle; BeginTrip(Trip.HideBehind,2.8); }
+                        } else if (alwaysOnTop) { mode = Mode.Idle; Fall(); }
+                        else { mode = Mode.Idle; BeginTrip(Trip.HideBehind,2.8); }
                     }
                     break;
                 case Trip.HideBehind:
@@ -507,6 +510,20 @@ sealed partial class Pawsway
         }
         foreach (var phase in new[]{Trip.Climb,Trip.Walk,Trip.Perch,Trip.Runup,Trip.Jump,Trip.HideBehind,Trip.Fall,Trip.Ground})
             if (!seen.Contains(phase)) throw new System.IO.InvalidDataException(phase.ToString());
+        foreach (bool switchMidHide in new[]{false,true}) {
+            CancelTrip();
+            alwaysOnTop = !switchMidHide;
+            px = 250; py = 148;
+            dropped = true;
+            for (int i=0; i<360; i++) {
+                AdvanceTrip(1.0/60,area);
+                if (alwaysOnTop && (viewport.Clip!=null || trip==Trip.HideBehind))
+                    throw new InvalidOperationException("Priority mode masked the pet");
+                if (viewport.Clip!=null) alwaysOnTop = true;
+            }
+            if (!alwaysOnTop || trip!=Trip.Ground) throw new InvalidOperationException("Priority mode landing");
+        }
+        alwaysOnTop = false;
         CancelTrip();
         px = 250; py = 148;
         dropped = true;

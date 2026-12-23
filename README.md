@@ -25,6 +25,12 @@ Download and extract the repository, open the [Windows](Windows) folder and doub
 
 Right-click the tray icon or press **Alt + Shift + 3** to open settings. See the [Windows guide](Windows/README.txt) for updates and troubleshooting.
 
+## Keeping the pet above games
+
+Enable **Всегда поверх окон** (Always on top) in the main settings menu for maximum window priority. This setting applies to all characters and persists across launches. It suspends both full-screen hiding options and the hide-behind-window action. Turn it off to restore your previous preferences. Manual hide still works.
+
+For games, use borderless or windowed mode. Exclusive full-screen rendering and protected overlays can prevent the pet from appearing.
+
 ## Adjusting a character
 
 Select a skin and open **Внешний вид…** (Appearance). Change size from 60% to 220% and width from 85% to 120% in one-percent steps. Width stretches the entire sprite horizontally. Choose a shadow for light backgrounds or a white glow for dark ones, then adjust the strength. Watch the character on your desktop as you adjust it.

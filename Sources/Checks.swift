@@ -311,10 +311,11 @@ private func checkDesktop() {
     precondition(covered.map { $0.id } == [2])
     var world = Desktop(areas:screens,windows:Ledge.visible([(1,a),(2,b)],areas:screens,size:120))
     var trip = Excursion(), p = CGPoint(x:50,y:740), facing = 1.0
+    var pinned = false
     func tick(_ drop:Bool = false) {
         let current = other.contains(CGPoint(x:p.x+60,y:p.y+60)) ? other : main
         _ = trip.update(1/60,world:world,area:current,size:120,position:&p,direction:&facing,
-                        canStart:true,dropped:drop,speed:140)
+                        canStart:true,dropped:drop,speed:140,keepVisible:pinned)
         precondition(p.x.isFinite && p.y.isFinite && (0..<animationFrameCount).contains(trip.frame))
     }
     trip.requested = true
@@ -326,6 +327,19 @@ private func checkDesktop() {
         hidden = hidden || (trip.mask != nil && p.y >= b.minY)
     }
     precondition(seen.isSuperset(of:[.approach,.climb,.walk,.perch,.runup,.jump,.hide,.fall,.ground]) && hidden)
+    for switchMidHide in [false,true] {
+        trip.cancel()
+        p = CGPoint(x:245,y:a.minY-112)
+        pinned = !switchMidHide
+        tick(true)
+        for _ in 0..<360 {
+            tick()
+            if pinned { precondition(trip.mask == nil && trip.step != .hide) }
+            if trip.mask != nil { pinned = true }
+        }
+        precondition(pinned && trip.step == .ground)
+    }
+    pinned = false
     trip.cancel()
     p = CGPoint(x:245,y:a.minY-112)
     tick(true)

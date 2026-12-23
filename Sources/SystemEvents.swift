@@ -241,10 +241,14 @@ final class SystemEvents {
 extension Companion {
     func eventsMenu() -> NSMenu {
         let sub = NSMenu()
+        sub.autoenablesItems = false
         for option in EventOption.allCases {
             let item = sub.addItem(withTitle:option.label,action:#selector(toggleEvent(_:)),keyEquivalent:"")
             item.target = self
-            item.state = option.enabled ? .on : .off
+            let suspended = alwaysOnTop && (option == .games || option == .fullscreen)
+            item.isEnabled = !suspended
+            item.state = !suspended && option.enabled ? .on : .off
+            if suspended { item.toolTip = "Отключите «Всегда поверх окон» в главном меню" }
             item.representedObject = option.rawValue
         }
         sub.addItem(.separator())

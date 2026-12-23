@@ -9,6 +9,7 @@ struct Motion {
     private var drinkDuration: Double { femme ? Self.shotDuration : 8 }
     var mind = Temperament()
     var outing = Excursion()
+    var alwaysOnTop = false
     var dangling = false
     var gesture: BodyGesture?
     var desktop: Desktop?
@@ -360,7 +361,7 @@ struct Motion {
                 !mind.tired && (mode == .run || mode == .idle || mode == .sit)
             let wasActive = outing.active
             let result = outing.update(dt,world:world,area:Desktop.flip(bounds),size:size,
-                position:&point,direction:&direction,canStart:available,dropped:justDropped,speed:speed,femme:femme,widthRatio:widthRatio)
+                position:&point,direction:&direction,canStart:available,dropped:justDropped,speed:speed,femme:femme,widthRatio:widthRatio,keepVisible:alwaysOnTop)
             justDropped = false
             if let result {
                 if !wasActive {

@@ -198,17 +198,38 @@ sealed partial class Pawsway
     }
     MediaSession media;
 
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window,uint command);
+
+    void RaisePet()
+    {
+        if (!alwaysOnTop || !active || !IsVisible || handle==IntPtr.Zero || menu.Visible ||
+            Forms.Form.ActiveForm!=null) return;
+        const uint GW_HWNDPREV = 3;
+        if (GetWindow(handle,GW_HWNDPREV)==IntPtr.Zero && (GetWindowLong(handle,-20)&8)!=0) return;
+        // Refresh the topmost band without activating, moving or resizing the pet.
+        const uint noSize=1, noMove=2, noActivate=0x10, noOwnerOrder=0x200;
+        SetWindowPos(handle,new IntPtr(-1),0,0,0,0,noSize|noMove|noActivate|noOwnerOrder);
+    }
+
+    bool UpdateVisibility()
+    {
+        if (!eventTimer.IsEnabled) return false;
+        if (!alwaysOnTop && mode!=Mode.Grabbed && ShouldHide()) {
+            if (!autoHidden) { autoHidden = true; HidePet(); }
+            return false;
+        }
+        if (autoHidden) { autoHidden = false; StartPet(); }
+        else RaisePet();
+        return true;
+    }
+
     async void PollEvents()
     {
-        if (!eventTimer.IsEnabled || sampling) return;
+        if (sampling) return;
         sampling = true;
         int token = generation;
         try {
-            if (ShouldHide() && mode != Mode.Grabbed) {
-                if (!autoHidden) { autoHidden = true; HidePet(); }
-                return;
-            }
-            if (autoHidden) { autoHidden = false; StartPet(); }
+            if (!UpdateVisibility()) return;
             DateTime date = DateTime.Now;
             double now = clock.Elapsed.TotalSeconds;
             var input = new Sample {
@@ -389,6 +410,9 @@ sealed partial class Pawsway
 
     void EventMenu()
     {
+        alwaysOnTop = Object.Equals(Registry.GetValue(Key,"AlwaysOnTop",0),1);
+        var priority = new Forms.ToolStripMenuItem("Всегда поверх окон") { Checked=alwaysOnTop, CheckOnClick=true };
+        menu.Items.Add(priority);
         var sub = new Forms.ToolStripMenuItem("Реакции");
         menu.Items.Add(sub);
         string[] labels = {"Не мешать при печати","Уход и возвращение","Музыка","Батарея и зарядка",
@@ -398,13 +422,28 @@ sealed partial class Pawsway
             string key = "Events."+((Option)i);
             enabled[i] = Object.Equals(Registry.GetValue(Key,key,i==4 || i==7 ? 0 : 1),1);
             var item = new Forms.ToolStripMenuItem(labels[i]) { Checked=enabled[i],CheckOnClick=true };
-            item.CheckedChanged += delegate {
+            item.Click += delegate {
                 enabled[index] = item.Checked;
                 ResetEvents();
                 Registry.SetValue(Key,key,item.Checked ? 1 : 0);
             };
             sub.DropDownItems.Add(item);
         }
+        Action updateOptions = delegate {
+            foreach (var option in new[]{Option.Games,Option.Fullscreen}) {
+                var item = (Forms.ToolStripMenuItem)sub.DropDownItems[(int)option];
+                item.Enabled = !alwaysOnTop;
+                item.Checked = !alwaysOnTop && On(option);
+                item.ToolTipText = alwaysOnTop ? "Отключите «Всегда поверх окон» в главном меню" : "";
+            }
+        };
+        updateOptions();
+        priority.CheckedChanged += delegate {
+            alwaysOnTop = priority.Checked;
+            updateOptions();
+            Registry.SetValue(Key,"AlwaysOnTop",alwaysOnTop ? 1 : 0);
+            UpdateVisibility();
+        };
         birthday = (int)Registry.GetValue(Key,"Birthday",0);
         greeted = (int)Registry.GetValue(Key,"Greeted",0);
         sleepStart = ReadMinute("SleepStart",1380);

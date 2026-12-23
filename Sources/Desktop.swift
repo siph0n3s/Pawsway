@@ -196,7 +196,7 @@ struct Excursion {
 
     mutating func update(_ dt:Double, world:Desktop, area:CGRect, size:Double,
                          position p:inout CGPoint, direction:inout Double,
-                         canStart:Bool, dropped:Bool, speed:Double, femme:Bool = false, widthRatio:Double = 1) -> Motion.Mode? {
+                         canStart:Bool, dropped:Bool, speed:Double, femme:Bool = false, widthRatio:Double = 1, keepVisible:Bool = false) -> Motion.Mode? {
         let s = size
         let sole = femme ? 0.95 : 0.93
         let grip = 0.5+(femme ? 0.225 : 0.41)*widthRatio
@@ -245,6 +245,7 @@ struct Excursion {
                 }
             }
         }
+        if keepVisible && step == .hide { fall(p) }
         let w = world.windows.first { $0.id == support }
         if support != nil && w == nil {
             fall(p)
@@ -351,7 +352,8 @@ struct Excursion {
                         nextWindow = next.id
                         fraction = min(1,max(0,(p.x-w.left)/max(1,length)))
                         begin(.runup,p,0.48)
-                    } else { mode = .idle; begin(.hide,p,2.8) }
+                    } else if keepVisible { mode = .idle; fall(p) }
+                    else { mode = .idle; begin(.hide,p,2.8) }
                 }
             case .hide:
                 mode = .idle

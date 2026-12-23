@@ -261,6 +261,7 @@ sealed partial class Pawsway : Window
         nextRead = nextClockCheck = 0;
         Show();
         active = true;
+        RaisePet();
         Tick();
     }
 
@@ -371,7 +372,7 @@ sealed partial class Pawsway : Window
         stateMenu.DropDownOpening += delegate { ShowState(); };
         ShowState();
         InitializeSkinMenu();
-        ContentRendered += delegate { RefreshSkins(); };
+        ContentRendered += delegate { RaisePet(); RefreshSkins(); };
         skinMenu.DropDownOpening += delegate { RefreshSkins(); };
         menu.Items.Add("Открыть папку Skins…",null,delegate {
             try {
